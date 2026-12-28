@@ -154,7 +154,14 @@ func Validate() error {
 	}
 	if cfg.DataDir != "" {
 		if info, err := os.Stat(cfg.DataDir); err != nil {
-			return fmt.Errorf("data dir %q is not accessible: %w", cfg.DataDir, err)
+			if !os.IsNotExist(err) {
+				return fmt.Errorf("data dir %q is not accessible: %w", cfg.DataDir, err)
+			}
+			// Data dir doesn't exist yet; server will create it at startup.
+			// Create it now so validation passes.
+			if err := os.MkdirAll(cfg.DataDir, 0755); err != nil {
+				return fmt.Errorf("data dir %q is not accessible: %w", cfg.DataDir, err)
+			}
 		} else if !info.IsDir() {
 			return fmt.Errorf("data dir %q is not a directory", cfg.DataDir)
 		}
@@ -162,7 +169,12 @@ func Validate() error {
 	if dbPath := cfg.DBPath; dbPath != "" {
 		if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
 			if info, err := os.Stat(dir); err != nil {
-				return fmt.Errorf("db path parent %q is not accessible: %w", dir, err)
+				if !os.IsNotExist(err) {
+					return fmt.Errorf("db path parent %q is not accessible: %w", dir, err)
+				}
+				if err := os.MkdirAll(dir, 0755); err != nil {
+					return fmt.Errorf("db path parent %q is not accessible: %w", dir, err)
+				}
 			} else if !info.IsDir() {
 				return fmt.Errorf("db path parent %q is not a directory", dir)
 			}

@@ -12,7 +12,7 @@ RUN go mod download
 
 # Copy source code and build statically
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o anthology-dav .
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o atlas ./cmd/atlas
 
 # Final minimal scratch/alpine runtime image
 FROM alpine:3.22
@@ -28,7 +28,7 @@ RUN apk add --no-cache ca-certificates tzdata python3 py3-pip nodejs && \
     yt-dlp --version && \
     apk del .yt-dlp-build-deps
 
-COPY --from=builder /app/anthology-dav /app/anthology-dav
+COPY --from=builder /app/atlas /app/atlas
 
 # Expose standard port
 EXPOSE 8085
@@ -39,4 +39,4 @@ ENV PORT=8085
 # Optional Xtream Codes-compatible endpoints; disabled unless both are supplied.
 ENV XTREAM_USERNAME="atlas" XTREAM_PASSWORD="atlas"
 
-CMD ["/app/anthology-dav"]
+CMD ["/app/atlas"]
