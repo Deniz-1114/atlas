@@ -3173,6 +3173,14 @@ const material3HTML = `<!DOCTYPE html>
           <span class="m3-rail-label" data-tr="Kütüphane" data-en="Library">Kütüphane</span>
         </button>
 
+        <button class="m3-rail-item" onclick="switchTab('watch')" id="railTabWatch" title="İzlemeye Devam Et">
+          <div class="m3-rail-indicator m3-ripple-container">
+            <svg class="m3-icon" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+          </div>
+          <span class="m3-rail-badge" id="railWatchCountBadge">0</span>
+          <span class="m3-rail-label" data-tr="İzlemeye Devam Et" data-en="Continue Watching">İzlemeye Devam Et</span>
+        </button>
+
         <button class="m3-rail-item" onclick="switchTab('live')" id="railTabLive" title="Canlı TV">
           <div class="m3-rail-indicator m3-ripple-container">
             <svg class="m3-icon" viewBox="0 0 24 24"><path d="M21 6h-7.59l3.29-3.29L16 2l-4 4-4-4-.71.71L10.59 6H3a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8a2 2 0 0 0-2-2zm0 14H3V8h18v12zM9 10v8l7-4z"/></svg>
@@ -3465,6 +3473,18 @@ const material3HTML = `<!DOCTYPE html>
             </div>
           </div>
           <div id="libraryGrid" class="m3-media-grid"></div>
+        </section>
+
+        <!-- TAB 3: CONTINUE WATCHING -->
+        <section id="tab-watch" class="m3-tab-pane">
+          <div class="m3-section-header">
+            <h2 class="m3-section-title" data-tr="İzlemeye Devam Et" data-en="Continue Watching">İzlemeye Devam Et</h2>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="m3-section-subtitle" id="watchResultCount"></span>
+            </div>
+          </div>
+          <div class="m3-section-subtitle" id="watchEmptySubtitle" style="margin-top:8px;"></div>
+          <div id="watchResults" class="m3-media-grid"></div>
         </section>
 
         <!-- TAB 3: LIVE TV -->
@@ -3909,6 +3929,14 @@ const material3HTML = `<!DOCTYPE html>
           <span class="m3-bottom-badge" id="bottomLibCountBadge">0</span>
         </div>
         <span class="m3-bottom-label" data-tr="Kütüphane" data-en="Library">Kütüphane</span>
+      </button>
+
+      <button class="m3-bottom-item" onclick="switchTab('watch')" id="bottomTabWatch">
+        <div class="m3-bottom-indicator m3-ripple-container">
+          <svg class="m3-icon" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+          <span class="m3-bottom-badge" id="bottomWatchCountBadge">0</span>
+        </div>
+        <span class="m3-bottom-label" data-tr="Devam" data-en="Continue">Devam</span>
       </button>
 
       <button class="m3-bottom-item" onclick="switchTab('live')" id="bottomTabLive">
@@ -5386,6 +5414,25 @@ const material3HTML = `<!DOCTYPE html>
     }
     function saveWatchHistory(list) {
       try { localStorage.setItem(atlasWatchStorageKey(), JSON.stringify(list.slice(0, 100))); } catch (e) {}
+      // Also sync to backend API in multi-user mode
+      if (isMultiUser && currentUser) {
+        var synced = 0;
+        list.slice(0, 20).forEach(function(entry) {
+          if (!entry.tmdb_id || !entry.type) return;
+          fetch('/api/library/watch-progress', {
+            method: 'POST',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
+            body: JSON.stringify({
+              tmdb_id: entry.tmdb_id,
+              media_type: entry.type || 'movie',
+              season: entry.season || 1,
+              episode: entry.episode || 1,
+              progress_seconds: entry.position || 0,
+              duration_seconds: entry.duration || 0
+            })
+          }).then(function() { synced++; }).catch(function() {});
+        });
+      }
     }
     function saveWatchProgress(force) {
       var video = document.getElementById('atlasCatalogPlayerVideo');
@@ -5410,6 +5457,59 @@ const material3HTML = `<!DOCTYPE html>
       var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
       return h ? (h + ':' + String(m).padStart(2, '0')) : (m + ' min');
     }
+
+    function loadWatchProgress() {
+      if (!isMultiUser || !currentUser) {
+        var grid = document.getElementById('watchResults');
+        var countEl = document.getElementById('watchResultCount');
+        var emptyEl = document.getElementById('watchEmptySubtitle');
+        var items = getWatchHistory().filter(function(x) { return !x.completed && x.position > 0 && (!x.duration || x.position < x.duration - 45); }).slice(0, 20);
+        if (countEl) countEl.textContent = items.length + ' ' + (items.length === 1 ? t('öge', 'item') : t('öge', 'items'));
+        if (emptyEl) emptyEl.hidden = items.length > 0;
+        if (grid) {
+          if (!items.length) {
+            grid.innerHTML = '<div class="m3-empty-state" style="grid-column:1/-1;padding:24px;">' + t('Henüz izleme geçmişi yok. Bir izlemeyi başlatın ve kaldığınız yerden devam edin.', 'No watch history yet. Start watching to resume where you left off.') + '</div>';
+          } else {
+            grid.innerHTML = items.map(function(x) {
+              var pct = x.duration ? Math.min(100, Math.round((x.position / x.duration) * 100)) : 5;
+              var label = x.type === 'movie' ? '' : ('S' + String(x.season || 1).padStart(2, '0') + 'E' + String(x.episode || 1).padStart(2, '0') + ' · ');
+              return '<article class="atlas-history-card" role="button" tabindex="0" onclick="resumeWatchItem(' + JSON.stringify(x.key).replace(/"/g, '&quot;') + ')" onkeydown="if(event.key==='Enter'||event.key===' ')resumeWatchItem(' + JSON.stringify(x.key).replace(/"/g, '&quot;') + ')"><div class="atlas-history-poster"><img src="' + escapeHtml(x.poster_url || POSTER_FALLBACK) + '" loading="lazy" alt="' + escapeHtml(x.title) + '" onerror="this.src=POSTER_FALLBACK"><div class="atlas-history-progress"><i style="width:' + pct + '%"></i></div></div><div class="atlas-history-name">' + escapeHtml(x.title || '') + '</div><div class="atlas-history-sub">' + label + t('Kaldı ', 'Resume at ') + formatWatchTime(x.position) + '</div></article>';
+            }).join('');
+          }
+        }
+        return;
+      }
+      fetch('/api/library/watch-progress', {
+        method: 'GET',
+        headers: Object.assign({ 'Accept': 'application/json' }, authHeaders())
+      }).then(function(response) {
+        if (!response.ok) throw new Error('Failed to load watch progress');
+        return response.json();
+      }).then(function(data) {
+        var items = (data && data.items) || [];
+        var grid = document.getElementById('watchResults');
+        var countEl = document.getElementById('watchResultCount');
+        var emptyEl = document.getElementById('watchEmptySubtitle');
+        if (countEl) countEl.textContent = items.length + ' ' + (items.length === 1 ? t('öge', 'item') : t('öge', 'items'));
+        if (emptyEl) emptyEl.hidden = items.length > 0;
+        if (grid) {
+          if (!items.length) {
+            grid.innerHTML = '<div class="m3-empty-state" style="grid-column:1/-1;padding:24px;">' + t('Henüz izleme geçmişi yok. Bir izlemeyi başlatın ve kaldığınız yerden devam edin.', 'No watch history yet. Start watching to resume where you left off.') + '</div>';
+          } else {
+            grid.innerHTML = items.map(function(x) {
+              var pct = x.duration_seconds ? Math.min(100, Math.round((x.progress_seconds / x.duration_seconds) * 100)) : 5;
+              var label = x.media_type === 'movie' ? '' : ('S' + String(x.season || 1).padStart(2, '0') + 'E' + String(x.episode || 1).padStart(2, '0') + ' · ');
+              var key = String(x.media_type) + ':' + String(x.tmdb_id) + ':' + String(x.season || 0) + ':' + String(x.episode || 0);
+              return '<article class="atlas-history-card" role="button" tabindex="0" onclick="resumeWatchItem(' + JSON.stringify(key).replace(/"/g, '&quot;') + ')" onkeydown="if(event.key==='Enter'||event.key===' ')resumeWatchItem(' + JSON.stringify(key).replace(/"/g, '&quot;') + ')"><div class="atlas-history-poster"><img src="' + escapeHtml(x.poster_url || POSTER_FALLBACK) + '" loading="lazy" alt="' + escapeHtml(x.title) + '" onerror="this.src=POSTER_FALLBACK"><div class="atlas-history-progress"><i style="width:' + pct + '%"></i></div></div><div class="atlas-history-name">' + escapeHtml(x.title || '') + '</div><div class="atlas-history-sub">' + label + t('Kaldı ', 'Resume at ') + formatWatchTime(x.progress_seconds) + '</div></article>';
+            }).join('');
+          }
+        }
+      }).catch(function(err) {
+        console.error('Failed to load watch progress:', err);
+        var grid = document.getElementById('watchResults');
+        if (grid) grid.innerHTML = '<div class="m3-empty-state" style="grid-column:1/-1;padding:24px;">' + t('İzleme geçmişi yüklenemedi.', 'Failed to load watch history.') + '</div>';
+      });
+    }
     function atlasWatchItemFromHistory(entry) {
       return { id: entry.tmdb_id, tmdb_id: entry.tmdb_id, title: entry.title, original_title: entry.original_title || entry.title, year: entry.year, type: entry.type || 'movie', poster_url: entry.poster_url || '', backdrop_url: entry.backdrop_url || '', overview: entry.overview || '', selected_provider: entry.selected_provider || 'auto' };
     }
@@ -5425,6 +5525,12 @@ const material3HTML = `<!DOCTYPE html>
         var label = x.type === 'movie' ? '' : ('S' + String(x.season || 1).padStart(2, '0') + 'E' + String(x.episode || 1).padStart(2, '0') + ' · ');
         return '<article class="atlas-history-card" role="button" tabindex="0" onclick="resumeWatchItem(' + JSON.stringify(x.key).replace(/"/g, '&quot;') + ')" onkeydown="if(event.key===\'Enter\'||event.key===\' \')resumeWatchItem(' + JSON.stringify(x.key).replace(/"/g, '&quot;') + ')"><div class="atlas-history-poster"><img src="' + escapeHtml(x.poster_url || POSTER_FALLBACK) + '" loading="lazy" alt="' + escapeHtml(x.title) + '" onerror="this.src=POSTER_FALLBACK"><div class="atlas-history-progress"><i style="width:' + pct + '%"></i></div></div><div class="atlas-history-name">' + escapeHtml(x.title || '') + '</div><div class="atlas-history-sub">' + label + t('Kaldı ', 'Resume at ') + formatWatchTime(x.position) + '</div></article>';
       }).join('');
+      // Also update watch tab grid if visible
+      var watchGrid = document.getElementById('watchResults');
+      var watchTab = document.getElementById('tab-watch');
+      if (watchGrid && watchTab && !watchTab.hidden) {
+        loadWatchProgress();
+      }
     }
     function resumeWatchItem(key) {
       var entry = getWatchHistory().find(function(x) { return x.key === key; });
@@ -5728,7 +5834,7 @@ const material3HTML = `<!DOCTYPE html>
     var atlasRestoringUIState = false;
     var atlasUIStateSaveTimer = null;
     var atlasUIState = null;
-    var atlasPersistentTabs = ['search', 'youtube', 'library', 'live', 'media', 'settings', 'admin'];
+    var atlasPersistentTabs = ['search', 'youtube', 'library', 'live', 'media', 'settings', 'admin', 'watch'];
     var atlasPersistentInputIDs = ['searchInput', 'librarySearchInput', 'liveSearchInput', 'providerSearchInput', 'streamingProviderSearch', 'streamingMoviesSearch', 'musicQuery', 'mrRadioSearch', 'mrMediaSearch', 'mrRadioDiscoverQuery', 'mrRadioDiscoverCountry', 'ytSearchInput', 'ytChannelSearch'];
 
     function atlasUIStateKey() {
@@ -5902,6 +6008,7 @@ const material3HTML = `<!DOCTYPE html>
       var map = [
         ['search', 'railTabSearch', 'bottomTabSearch', 'tab-search'],
         ['library', 'railTabLibrary', 'bottomTabLibrary', 'tab-library'],
+        ['watch', 'railTabWatch', 'bottomTabWatch', 'tab-watch'],
         ['live', 'railTabLive', 'bottomTabLive', 'tab-live'],
         ['media', 'railTabMedia', 'bottomTabMedia', 'tab-media'],
         ['settings', 'railTabSettings', 'bottomTabSettings', 'tab-settings'],
@@ -5919,6 +6026,7 @@ const material3HTML = `<!DOCTYPE html>
       }
 
       if (tab === 'library') loadLibrary();
+      if (tab === 'watch') loadWatchProgress();
       if (tab === 'live') loadLiveChannels();
       if (tab === 'media') switchMediaRadioTab(mrActiveSubTab);
       if (tab === 'settings') {
