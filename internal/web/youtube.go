@@ -1,6 +1,7 @@
 package web
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -8,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -112,7 +112,7 @@ func (h *Handler) handleYouTubeAPI(w http.ResponseWriter, r *http.Request, path 
 			for _, source := range sources {
 				playerURL, proxyErr := youtubeProxyURL(source)
 				if proxyErr != nil {
-					log.Printf("YouTube stream: rejected %s candidate: %v", videoID, proxyErr)
+					logger.Get().Infof("YouTube stream: rejected %s candidate: %v", videoID, proxyErr)
 					continue
 				}
 				writeJSON(map[string]any{"url": playerURL, "format": source.Format, "quality": source.Quality})
@@ -135,7 +135,7 @@ func (h *Handler) handleYouTubeAPI(w http.ResponseWriter, r *http.Request, path 
 		resolved, resolveErr := providers.ResolveYouTubeDLP(dlpCtx, videoID)
 		dlpCancel()
 		if resolveErr != nil && !errors.Is(resolveErr, providers.ErrYouTubeDLPNotInstalled) {
-			log.Printf("YouTube stream: yt-dlp failed for %s: %v", videoID, resolveErr)
+			logger.Get().Infof("YouTube stream: yt-dlp failed for %s: %v", videoID, resolveErr)
 		}
 		if resolveErr == nil && resolved != nil && trySources(resolved.Sources) {
 			return

@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
-	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -20,6 +19,7 @@ import (
 	"github.com/Deniz-1114/atlas/internal/auth"
 	"github.com/Deniz-1114/atlas/internal/config"
 	"github.com/Deniz-1114/atlas/internal/live"
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"github.com/Deniz-1114/atlas/internal/media"
 	"github.com/Deniz-1114/atlas/internal/providers"
 	"github.com/Deniz-1114/atlas/internal/stream"
@@ -121,9 +121,9 @@ func Start(opts Options) (*Instance, error) {
 		if _, err := auth.InitDB(cfg.DBPath); err != nil {
 			return nil, fmt.Errorf("failed to initialize SQLite database (%s): %w", cfg.DBPath, err)
 		}
-		log.Printf("[AUTH] Multi-user mode ENABLED with database: %s", cfg.DBPath)
+		logger.Get().Infof("[AUTH] Multi-user mode ENABLED with database: %s", cfg.DBPath)
 	} else {
-		log.Printf("[AUTH] Single-user / local mode (no login required, using %s)", cfg.LibraryPath)
+		logger.Get().Infof("[AUTH] Single-user / local mode (no login required, using %s)", cfg.LibraryPath)
 	}
 
 	_ = config.Watchlist().Load()
@@ -203,7 +203,7 @@ func Start(opts Options) (*Instance, error) {
 		LockSystem: webdav.NewMemLS(),
 		Logger: func(r *http.Request, err error) {
 			if err != nil && !os.IsNotExist(err) {
-				log.Printf("[WEBDAV] %s %s -> %v", r.Method, r.URL.Path, err)
+				logger.Get().Infof("[WEBDAV] %s %s -> %v", r.Method, r.URL.Path, err)
 			}
 		},
 	}
@@ -393,7 +393,7 @@ func Start(opts Options) (*Instance, error) {
 			if strings.HasPrefix(r.URL.Path, "/movie/") || strings.HasPrefix(r.URL.Path, "/series/") || (strings.HasPrefix(r.URL.Path, "/live/") && r.URL.Path != "/live/stream") {
 				requestURI = "/xtream-stream"
 			}
-			log.Printf("[REQ] %s %s -> %d (%v) Range=%q UA=%s", r.Method, requestURI, sw.code, dur, r.Header.Get("Range"), r.UserAgent())
+			logger.Get().Infof("[REQ] %s %s -> %d (%v) Range=%q UA=%s", r.Method, requestURI, sw.code, dur, r.Header.Get("Range"), r.UserAgent())
 		}
 	})
 
@@ -430,7 +430,7 @@ func Start(opts Options) (*Instance, error) {
 		if tlsInfo.Custom {
 			certMode = "custom"
 		}
-		log.Printf("[TLS] HTTPS enabled (%s cert, SHA-256 %s, %d SANs)", certMode, tlsInfo.FingerprintSHA256, len(tlsInfo.SANs))
+		logger.Get().Infof("[TLS] HTTPS enabled (%s cert, SHA-256 %s, %d SANs)", certMode, tlsInfo.FingerprintSHA256, len(tlsInfo.SANs))
 	}
 
 	var sharedLimiter *auth.AuthRateLimiter
@@ -441,14 +441,14 @@ func Start(opts Options) (*Instance, error) {
 	var requestHandler http.Handler = loggingHandler
 	if tok := strings.TrimSpace(opts.AdminToken); tok != "" {
 		requestHandler = auth.AdminTokenMiddleware(tok, sharedLimiter, requestHandler)
-		log.Printf("[AUTH] Admin API token enabled (mutating API & WebDAV routes require X-Atlas-Token or Bearer)")
+		logger.Get().Infof("[AUTH] Admin API token enabled (mutating API & WebDAV routes require X-Atlas-Token or Bearer)")
 	}
 	if opts.AccessUsername != "" && opts.AccessPassword != "" {
 		requestHandler = auth.LANBasicAuthMiddlewareWithLimiter(opts.AccessUsername, opts.AccessPassword, sharedLimiter, requestHandler)
 	}
 	if len(allowedNets) > 0 {
 		requestHandler = auth.IPAllowlistMiddleware(allowedNets, requestHandler)
-		log.Printf("[AUTH] LAN IP allowlist enabled (%d rule(s)); loopback always allowed", len(allowedNets))
+		logger.Get().Infof("[AUTH] LAN IP allowlist enabled (%d rule(s)); loopback always allowed", len(allowedNets))
 	}
 	// Xtream clients authenticate with their own query/path credentials rather
 	// than Atlas's optional site-wide Basic Auth or admin token. Keep the LAN IP
@@ -485,28 +485,28 @@ func Start(opts Options) (*Instance, error) {
 	media.RefreshRadioCatalogAsync()
 
 	lan := config.DetectLANAddressesWithScheme(cfg.Port, cfg.TLSEnabled)
-	log.Printf("================================================================")
-	log.Printf("Atlas Server v%s started on %s", config.AppVersion, cfg.BaseURL)
-	log.Printf("Web UI (Local):       %s/", cfg.BaseURL)
-	log.Printf("Web UI (LAN/Tablet):  %s/", lan.PrimaryURL)
-	log.Printf("WebDAV Root (LAN):    %s/dav/", lan.PrimaryURL)
-	log.Printf("VLC M3U Playlist:     %s/playlist.m3u", lan.PrimaryURL)
-	log.Printf("Live TV M3U Playlist: %s/live.m3u", lan.PrimaryURL)
-	log.Printf("Local Media Playlist: %s/media.m3u", lan.PrimaryURL)
-	log.Printf("Internet Radio M3U:   %s/radio.m3u", lan.PrimaryURL)
-	log.Printf("XMLTV EPG Guide:      %s/guide.xml.gz", lan.PrimaryURL)
-	log.Printf("Registered Providers: %d", providers.Count())
-	log.Printf("Library Items Count:  %d", len(config.Library().All()))
+	logger.Get().Infof("================================================================")
+	logger.Get().Infof("Atlas Server v%s started on %s", config.AppVersion, cfg.BaseURL)
+	logger.Get().Infof("Web UI (Local):       %s/", cfg.BaseURL)
+	logger.Get().Infof("Web UI (LAN/Tablet):  %s/", lan.PrimaryURL)
+	logger.Get().Infof("WebDAV Root (LAN):    %s/dav/", lan.PrimaryURL)
+	logger.Get().Infof("VLC M3U Playlist:     %s/playlist.m3u", lan.PrimaryURL)
+	logger.Get().Infof("Live TV M3U Playlist: %s/live.m3u", lan.PrimaryURL)
+	logger.Get().Infof("Local Media Playlist: %s/media.m3u", lan.PrimaryURL)
+	logger.Get().Infof("Internet Radio M3U:   %s/radio.m3u", lan.PrimaryURL)
+	logger.Get().Infof("XMLTV EPG Guide:      %s/guide.xml.gz", lan.PrimaryURL)
+	logger.Get().Infof("Registered Providers: %d", providers.Count())
+	logger.Get().Infof("Library Items Count:  %d", len(config.Library().All()))
 	logCtx, logCancel := context.WithTimeout(context.Background(), 6*time.Second)
 	startupChannels := live.GetChannels(logCtx)
 	logCancel()
 	startupStats := live.GetCatalogStats()
-	log.Printf("Live TV Channels:     %d (base: %d, +%d extra, +%d backup mirrors)", len(startupChannels), startupStats.BaseChannels, startupStats.ExtraChannels, startupStats.ExtraBackups)
-	log.Printf("================================================================")
+	logger.Get().Infof("Live TV Channels:     %d (base: %d, +%d extra, +%d backup mirrors)", len(startupChannels), startupStats.BaseChannels, startupStats.ExtraChannels, startupStats.ExtraBackups)
+	logger.Get().Infof("================================================================")
 
 	go func() {
 		if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-			log.Printf("[ERR] Server stopped unexpectedly: %v", err)
+			logger.Get().Infof("[ERR] Server stopped unexpectedly: %v", err)
 		}
 		inst.mu.Lock()
 		inst.running = false

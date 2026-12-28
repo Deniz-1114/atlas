@@ -1,11 +1,11 @@
 package live
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -495,7 +495,7 @@ func runStreamHealthCheckLockedInit(ctx context.Context, channels []Channel, for
 
 	bumpLiveCacheEpoch()
 	saveStreamHealthToDisk()
-	log.Printf("[LIVE] Stream health check finished: %d probed (ok=%d, geo=%d, dead=%d)", out.Checked, out.OKCount, out.GeoCount, out.DeadCount)
+	logger.Get().Infof("[LIVE] Stream health check finished: %d probed (ok=%d, geo=%d, dead=%d)", out.Checked, out.OKCount, out.GeoCount, out.DeadCount)
 	return out
 }
 

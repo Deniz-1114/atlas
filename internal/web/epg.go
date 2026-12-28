@@ -1,12 +1,12 @@
 package web
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
-	"log"
 	"net/http"
 	"path/filepath"
 	"strconv"
@@ -108,7 +108,7 @@ func (h *Handler) handleMovieOfTheNightServices(w http.ResponseWriter, r *http.R
 		return
 	}
 	if err := providers.RefreshMovieOfTheNightChanges(ctx, h.movieOfTheNightDataDir(), apiKey, country); err != nil {
-		log.Printf("[MovieOfTheNight] weekly changes refresh failed for %s: %v", country, err)
+		logger.Get().Infof("[MovieOfTheNight] weekly changes refresh failed for %s: %v", country, err)
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"country": country, "items": items})
 }
@@ -126,7 +126,7 @@ func (h *Handler) handleMovieOfTheNightMovies(w http.ResponseWriter, r *http.Req
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
 	if err := providers.RefreshMovieOfTheNightChanges(ctx, h.movieOfTheNightDataDir(), apiKey, country); err != nil {
-		log.Printf("[MovieOfTheNight] weekly changes refresh failed for %s: %v", country, err)
+		logger.Get().Infof("[MovieOfTheNight] weekly changes refresh failed for %s: %v", country, err)
 	}
 	page, err := providers.SearchMovieOfTheNightMovies(ctx, h.movieOfTheNightDataDir(), apiKey, country, r.URL.Query().Get("catalog"), r.URL.Query().Get("cursor"))
 	if err != nil {

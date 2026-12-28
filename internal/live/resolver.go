@@ -1,12 +1,12 @@
 package live
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"bytes"
 	"context"
 	"crypto/tls"
 	"fmt"
 	"io"
-	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -260,7 +260,7 @@ func (m *Manager) probeLiveCandidate(ctx context.Context, src *providers.StreamS
 			finalManifestURL = resp.Request.URL.String()
 		}
 		if skew, bad := m.checkHLSAVSync(pctx, finalManifestURL, head, src.Headers); bad {
-			log.Printf("[LIVE-SYNC] Demoting %q (%s): A/V PTS skew %.2fs > 1.5s", src.Name, src.Title, skew)
+			logger.Get().Infof("[LIVE-SYNC] Demoting %q (%s): A/V PTS skew %.2fs > 1.5s", src.Name, src.Title, skew)
 			return true, true
 		}
 	}
@@ -452,7 +452,7 @@ func (m *Manager) collectCandidates(ctx context.Context, targetID string) (*Chan
 		if isBGPage(rawURL) {
 			refreshed, err := refreshBGTVStream(ctx, &http.Client{Timeout: bgTVFetchTimeout}, rawURL)
 			if err != nil {
-				log.Printf("[LIVE] seirsanduk stream refresh failed for %q: %v", label, err)
+				logger.Get().Infof("[LIVE] seirsanduk stream refresh failed for %q: %v", label, err)
 				return
 			}
 			rawURL = refreshed

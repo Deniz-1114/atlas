@@ -2,10 +2,10 @@
 package config
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"net/http"
 	"os"
@@ -169,7 +169,7 @@ func Validate() error {
 		}
 	}
 	if os.Getenv("ATLAS_TMDB_API_KEY") == "" {
-		log.Printf("[WARN] Using baked-in default TMDB API key; set ATLAS_TMDB_API_KEY for production")
+		logger.Get().Warnf("Using baked-in default TMDB API key; set ATLAS_TMDB_API_KEY for production")
 	}
 	return nil
 }

@@ -1,8 +1,8 @@
 package live
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"context"
-	"log"
 	"sync"
 	"time"
 )
@@ -144,7 +144,7 @@ func runScheduledRefresh(parent context.Context) {
 	schedStatus.LastError = ""
 	schedMu.Unlock()
 
-	log.Printf("[SCHED] Starting scheduled live refresh (every %dh, health=%v)...", hours, cfg.AutoHealthCheck)
+	logger.Get().Infof("[SCHED] Starting scheduled live refresh (every %dh, health=%v)...", hours, cfg.AutoHealthCheck)
 	runCtx, cancel := context.WithTimeout(parent, 3*time.Minute)
 	defer cancel()
 
@@ -154,7 +154,7 @@ func runScheduledRefresh(parent context.Context) {
 		StartStreamHealthCheck(false)
 	}
 	epgSt := GetEPGStatus()
-	log.Printf("[SCHED] Finished scheduled refresh: %d channels (+%d mirrors, +%d extra), EPG %d channels",
+	logger.Get().Infof("[SCHED] Finished scheduled refresh: %d channels (+%d mirrors, +%d extra), EPG %d channels",
 		stats.TotalChannels, stats.ExtraBackups, stats.ExtraChannels, epgSt.ChannelsMatched)
 
 	schedMu.Lock()

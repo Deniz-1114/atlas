@@ -1,13 +1,13 @@
 package live
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -1105,7 +1105,7 @@ func mergeConfiguredExtraSources(ctx context.Context, base []Channel, forceRefre
 		res.FromCache = p.fromCache
 		if p.err != nil {
 			res.Error = p.err.Error()
-			log.Printf("[LIVE] Extra source %q failed: %v", src.Name, p.err)
+			logger.Get().Infof("[LIVE] Extra source %q failed: %v", src.Name, p.err)
 			stats.Sources = append(stats.Sources, res)
 			continue
 		}
@@ -1132,7 +1132,7 @@ func mergeConfiguredExtraSources(ctx context.Context, base []Channel, forceRefre
 
 	stats.TotalChannels = len(merged)
 	if stats.ExtraBackups > 0 || stats.ExtraChannels > 0 {
-		log.Printf("[LIVE] Merged %d extra source(s): +%d backup streams, +%d channels (total: %d)",
+		logger.Get().Infof("[LIVE] Merged %d extra source(s): +%d backup streams, +%d channels (total: %d)",
 			stats.ActiveSources, stats.ExtraBackups, stats.ExtraChannels, stats.TotalChannels)
 	}
 

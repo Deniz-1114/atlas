@@ -1,12 +1,12 @@
 package live
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"context"
 	"errors"
 	"fmt"
 	"html"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -92,7 +92,7 @@ func discoverBGTVM3U(ctx context.Context, client *http.Client) (string, error) {
 	body, err := fetchBGTV(ctx, client, bgTVUpstream+"/")
 	if err != nil {
 		if stale, ok := bgTVListSnapshot(true); ok {
-			log.Printf("[LIVE] seirsanduk channel list unavailable (%v); using cached list", err)
+			logger.Get().Infof("[LIVE] seirsanduk channel list unavailable (%v); using cached list", err)
 			return stale, nil
 		}
 		return "", err
@@ -100,7 +100,7 @@ func discoverBGTVM3U(ctx context.Context, client *http.Client) (string, error) {
 	content := parseBGTVChannelList(body, bgTVUpstream)
 	if !strings.Contains(content, "#EXTINF") {
 		if stale, ok := bgTVListSnapshot(true); ok {
-			log.Printf("[LIVE] seirsanduk returned no channel entries; using cached list")
+			logger.Get().Infof("[LIVE] seirsanduk returned no channel entries; using cached list")
 			return stale, nil
 		}
 		return "", fmt.Errorf("seirsanduk returned no channel entries")
@@ -297,7 +297,7 @@ func resolveBGTVStream(ctx context.Context, client *http.Client, pageURL string,
 	if err != nil {
 		// A forced re-resolve must not fall back to the URL that just failed.
 		if entry, ok := bgTVStreamGet(cacheKey); !force && ok && entry.url != "" && now.Sub(entry.fetchedAt) < bgTVStreamStaleTTL {
-			log.Printf("[LIVE] %s %s: %v; reusing last good stream URL", profile.ID, slug, err)
+			logger.Get().Infof("[LIVE] %s %s: %v; reusing last good stream URL", profile.ID, slug, err)
 			bgTVStreamTouch(cacheKey, now)
 			return entry.url, nil
 		}
@@ -329,7 +329,7 @@ func RefreshScrapedChannelStream(ctx context.Context, rawURL string) (*providers
 	}
 	fresh, err := refreshBGTVStreamForced(ctx, &http.Client{Timeout: bgTVFetchTimeout}, rawURL)
 	if err != nil {
-		log.Printf("[LIVE] %s re-resolve after playback failure failed: %v", profile.ID, err)
+		logger.Get().Infof("[LIVE] %s re-resolve after playback failure failed: %v", profile.ID, err)
 		return nil, true
 	}
 	return &providers.StreamSource{

@@ -1,9 +1,9 @@
 package auth
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"crypto/subtle"
 	"fmt"
-	"log"
 	"net"
 	"net/http"
 	"strconv"
@@ -200,7 +200,7 @@ func IPAllowlistMiddleware(allowed []*net.IPNet, next http.Handler) http.Handler
 				}
 			}
 		}
-		log.Printf("[AUTH] Blocked LAN request from %s (outside IP allowlist)", remoteIPString(r.RemoteAddr))
+		logger.Get().Infof("[AUTH] Blocked LAN request from %s (outside IP allowlist)", remoteIPString(r.RemoteAddr))
 		http.Error(w, "Access denied: client IP is not in the Atlas LAN allowlist", http.StatusForbidden)
 	})
 }
@@ -257,7 +257,7 @@ func LANBasicAuthMiddlewareWithLimiter(username, password string, limiter *AuthR
 		// unauthenticated 401 discovery challenges from VLC/Kodi/browsers never trigger lockout.
 		if ok && limiter != nil {
 			if locked, retrySec := limiter.RecordFailure(clientIP); locked {
-				log.Printf("[AUTH] Rate-limited %s for %ds after repeated failed logins", clientIP, retrySec)
+				logger.Get().Infof("[AUTH] Rate-limited %s for %ds after repeated failed logins", clientIP, retrySec)
 				w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 				http.Error(w, "Too many failed authentication attempts. Please try again later.", http.StatusTooManyRequests)
 				return
@@ -397,7 +397,7 @@ func AdminTokenMiddleware(adminToken string, limiter *AuthRateLimiter, next http
 
 		if hasTok && limiter != nil {
 			if locked, retrySec := limiter.RecordFailure(clientIP); locked {
-				log.Printf("[AUTH] Rate-limited %s for %ds after repeated invalid admin tokens", clientIP, retrySec)
+				logger.Get().Infof("[AUTH] Rate-limited %s for %ds after repeated invalid admin tokens", clientIP, retrySec)
 				w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 				w.Header().Set("Content-Type", "application/json; charset=utf-8")
 				w.WriteHeader(http.StatusTooManyRequests)
@@ -406,7 +406,7 @@ func AdminTokenMiddleware(adminToken string, limiter *AuthRateLimiter, next http
 			}
 		}
 
-		log.Printf("[AUTH] Rejected read-only LAN call %s %s from %s (missing/invalid admin token)", r.Method, r.URL.Path, clientIP)
+		logger.Get().Infof("[AUTH] Rejected read-only LAN call %s %s from %s (missing/invalid admin token)", r.Method, r.URL.Path, clientIP)
 		w.Header().Set("X-Atlas-Admin-Required", "1")
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusForbidden)

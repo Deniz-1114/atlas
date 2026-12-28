@@ -1,6 +1,7 @@
 package stream
 
 import (
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"bufio"
 	"bytes"
 	"context"
@@ -9,7 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -123,7 +123,7 @@ func (h *ProxyHandler) ServeStreamResult(w http.ResponseWriter, r *http.Request,
 				return nil
 			}
 			lastErr = err
-			log.Printf("[STREAM] HLS candidate %d failed (%s): %v", i, candidate.Quality, err)
+			logger.Get().Infof("[STREAM] HLS candidate %d failed (%s): %v", i, candidate.Quality, err)
 			continue
 		}
 
@@ -134,7 +134,7 @@ func (h *ProxyHandler) ServeStreamResult(w http.ResponseWriter, r *http.Request,
 				resp.Body.Close()
 			}
 			lastErr = err
-			log.Printf("[STREAM] Range proxy candidate %d failed (%s): %v", i, candidate.Quality, err)
+			logger.Get().Infof("[STREAM] Range proxy candidate %d failed (%s): %v", i, candidate.Quality, err)
 			continue
 		}
 
@@ -182,7 +182,7 @@ func (h *ProxyHandler) ServeLiveStreamResult(w http.ResponseWriter, r *http.Requ
 				return nil
 			} else {
 				lastErr = err
-				log.Printf("[LIVE] HLS candidate %d (%s) failed: %v", i, candidate.Name, err)
+				logger.Get().Infof("[LIVE] HLS candidate %d (%s) failed: %v", i, candidate.Name, err)
 				continue
 			}
 		}
@@ -194,7 +194,7 @@ func (h *ProxyHandler) ServeLiveStreamResult(w http.ResponseWriter, r *http.Requ
 				resp.Body.Close()
 			}
 			lastErr = err
-			log.Printf("[LIVE] Stream candidate %d (%s) failed: %v", i, candidate.Name, err)
+			logger.Get().Infof("[LIVE] Stream candidate %d (%s) failed: %v", i, candidate.Name, err)
 			continue
 		}
 

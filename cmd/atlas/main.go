@@ -2,20 +2,20 @@ package main
 
 import (
 	"flag"
-	"log"
 	"os"
 	"os/signal"
 	"strconv"
 	"syscall"
 
 	"github.com/Deniz-1114/atlas/internal/config"
+	"github.com/Deniz-1114/atlas/internal/logger"
 	"github.com/Deniz-1114/atlas/internal/server"
 )
 
 func main() {
 	cfg := config.Get()
 	if err := config.Validate(); err != nil {
-		log.Fatalf("[FATAL] Invalid configuration: %v", err)
+		logger.Get().Fatalf("[FATAL] Invalid configuration: %v", err)
 	}
 	hostFlag := flag.String("host", config.DefaultHost, "Bind host address")
 	defaultPort := config.DefaultPort
@@ -56,16 +56,16 @@ func main() {
 		XtreamPassword: *xtreamPassFlag,
 	})
 	if err != nil {
-		log.Fatalf("[FATAL] Failed to start atlas: %v", err)
+		logger.Get().Fatalf("[FATAL] Failed to start atlas: %v", err)
 	}
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
 
-	log.Printf("[INFO] Shutting down atlas...")
+	logger.Get().Infof("[INFO] Shutting down atlas...")
 	if err := inst.Stop(); err != nil {
-		log.Printf("[WARN] Graceful shutdown error: %v", err)
+		logger.Get().Infof("[WARN] Graceful shutdown error: %v", err)
 	}
-	log.Printf("[INFO] Server stopped cleanly.")
+	logger.Get().Infof("[INFO] Server stopped cleanly.")
 }

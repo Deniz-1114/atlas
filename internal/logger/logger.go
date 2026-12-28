@@ -2,9 +2,12 @@ package logger
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"os"
+	"runtime"
+	"strings"
 	"sync"
 )
 
@@ -20,10 +23,10 @@ const (
 
 // Logger is a leveled structured logger.
 type Logger struct {
-	mu   sync.Mutex
-	out  io.Writer
+	mu    sync.Mutex
+	out   io.Writer
 	level Level
-	json bool
+	json  bool
 }
 
 var (
@@ -40,8 +43,11 @@ func New(w io.Writer, level Level, json bool) *Logger {
 func Get() *Logger {
 	loggerOnce.Do(func() {
 		level := LevelInfo
-		if os.Getenv("ATLAS_LOG_LEVEL") == "debug" {
-			level = LevelWarn // placeholder; real debug handling below
+		switch strings.ToLower(os.Getenv("ATLAS_LOG_LEVEL")) {
+		case "debug", "warn":
+			level = LevelWarn
+		case "error":
+			level = LevelError
 		}
 		jsonOut := os.Getenv("ATLAS_LOG_FORMAT") == "json"
 		globalLogger = New(os.Stdout, level, jsonOut)
@@ -49,17 +55,17 @@ func Get() *Logger {
 	return globalLogger
 }
 
-// Info logs an informational event.
+// Info logs an informational event with optional key=value fields.
 func (l *Logger) Info(msg string, fields ...any) {
 	l.log(LevelInfo, msg, fields...)
 }
 
-// Warn logs a warning event.
+// Warn logs a warning event with optional key=value fields.
 func (l *Logger) Warn(msg string, fields ...any) {
 	l.log(LevelWarn, msg, fields...)
 }
 
-// Error logs an error event.
+// Error logs an error event with optional key=value fields.
 func (l *Logger) Error(msg string, fields ...any) {
 	l.log(LevelError, msg, fields...)
 }
@@ -70,12 +76,43 @@ func (l *Logger) Fatal(msg string, fields ...any) {
 	os.Exit(1)
 }
 
+// Infof logs a formatted informational event.
+func (l *Logger) Infof(format string, args ...any) {
+	l.log(LevelInfo, fmt.Sprintf(format, args...))
+}
+
+// Warnf logs a formatted warning event.
+func (l *Logger) Warnf(format string, args ...any) {
+	l.log(LevelWarn, fmt.Sprintf(format, args...))
+}
+
+// Errorf logs a formatted error event.
+func (l *Logger) Errorf(format string, args ...any) {
+	l.log(LevelError, fmt.Sprintf(format, args...))
+}
+
+// Fatalf logs a formatted fatal event and exits.
+func (l *Logger) Fatalf(format string, args ...any) {
+	l.log(LevelFatal, fmt.Sprintf(format, args...))
+	os.Exit(1)
+}
+
 func (l *Logger) log(level Level, msg string, fields ...any) {
 	if level < l.level {
 		return
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+
+	// Add caller info for non-JSON mode
+	if !l.json {
+		_, file, line, ok := runtime.Caller(2)
+		if ok {
+			parts := strings.Split(file, "/")
+			file = parts[len(parts)-1]
+			msg = fmt.Sprintf("%s:%d %s", file, line, msg)
+		}
+	}
 
 	if l.json {
 		entry := map[string]any{
@@ -84,7 +121,10 @@ func (l *Logger) log(level Level, msg string, fields ...any) {
 		}
 		for i := 0; i < len(fields); i += 2 {
 			if i+1 < len(fields) {
-				entry[fields[i].(string)] = fields[i+1]
+				key, ok := fields[i].(string)
+				if ok {
+					entry[key] = fields[i+1]
+				}
 			}
 		}
 		b, _ := json.Marshal(entry)
@@ -114,17 +154,21 @@ func levelString(level Level) string {
 }
 
 func fmtFields(fields []any) string {
-	var s string
+	var sb strings.Builder
 	for i := 0; i < len(fields); i += 2 {
 		if i+1 < len(fields) {
-			if s != "" {
-				s += " "
+			if sb.Len() > 0 {
+				sb.WriteString(" ")
 			}
-			s += fields[i].(string) + "="
-			s += renderValue(fields[i+1])
+			key, ok := fields[i].(string)
+			if ok {
+				sb.WriteString(key)
+				sb.WriteString("=")
+				sb.WriteString(renderValue(fields[i+1]))
+			}
 		}
 	}
-	return s
+	return sb.String()
 }
 
 func renderValue(v any) string {
@@ -133,7 +177,9 @@ func renderValue(v any) string {
 		return val
 	case error:
 		return val.Error()
+	case fmt.Stringer:
+		return val.String()
 	default:
-		return ""
+		return fmt.Sprintf("%v", val)
 	}
 }
