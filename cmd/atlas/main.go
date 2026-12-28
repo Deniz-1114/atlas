@@ -14,6 +14,9 @@ import (
 
 func main() {
 	cfg := config.Get()
+	if err := config.Validate(); err != nil {
+		log.Fatalf("[FATAL] Invalid configuration: %v", err)
+	}
 	hostFlag := flag.String("host", config.DefaultHost, "Bind host address")
 	defaultPort := config.DefaultPort
 	if envPort := os.Getenv("PORT"); envPort != "" {

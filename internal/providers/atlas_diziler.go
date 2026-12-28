@@ -10,14 +10,14 @@ import (
 	"github.com/Deniz-1114/atlas/internal/config"
 )
 
-type AnthologyDizilerProvider struct{}
+type AtlasDizilerProvider struct{}
 
 func init() {
-	Register(&AnthologyDizilerProvider{})
+	Register(&AtlasDizilerProvider{})
 }
 
-func (p *AnthologyDizilerProvider) ID() string   { return "anthology_diziler" }
-func (p *AnthologyDizilerProvider) Name() string { return "Anthology_Diziler" }
+func (p *AtlasDizilerProvider) ID() string   { return "atlas_diziler" }
+func (p *AtlasDizilerProvider) Name() string { return "Atlas_Diziler" }
 
 type officialTurkishShow struct {
 	ID      string
@@ -48,7 +48,7 @@ var curatedTurkishShows = []officialTurkishShow{
 	{ID: "trt1:mehmed-fetihler-sultani", Title: "Mehmed: Fetihler Sultanı", Year: "2024", Network: "TRT 1", Slug: "mehmed-fetihler-sultani"},
 }
 
-func (p *AnthologyDizilerProvider) GetCatalog(ctx context.Context, page int) ([]MediaItem, error) {
+func (p *AtlasDizilerProvider) GetCatalog(ctx context.Context, page int) ([]MediaItem, error) {
 	var items []MediaItem
 	for _, s := range curatedTurkishShows {
 		items = append(items, MediaItem{
@@ -62,7 +62,7 @@ func (p *AnthologyDizilerProvider) GetCatalog(ctx context.Context, page int) ([]
 	return items, nil
 }
 
-func (p *AnthologyDizilerProvider) Search(ctx context.Context, query string) ([]MediaItem, error) {
+func (p *AtlasDizilerProvider) Search(ctx context.Context, query string) ([]MediaItem, error) {
 	q := UltraClean(query)
 	var items []MediaItem
 	for _, s := range curatedTurkishShows {
@@ -86,7 +86,7 @@ func (p *AnthologyDizilerProvider) Search(ctx context.Context, query string) ([]
 	return items, nil
 }
 
-func (p *AnthologyDizilerProvider) GetDetails(ctx context.Context, mediaID string) (*MediaDetail, error) {
+func (p *AtlasDizilerProvider) GetDetails(ctx context.Context, mediaID string) (*MediaDetail, error) {
 	title := mediaID
 	year := ""
 	for _, s := range curatedTurkishShows {
@@ -127,7 +127,7 @@ func (p *AnthologyDizilerProvider) GetDetails(ctx context.Context, mediaID strin
 	}, nil
 }
 
-func (p *AnthologyDizilerProvider) GetEpisodes(ctx context.Context, mediaID string, season int) ([]Episode, error) {
+func (p *AtlasDizilerProvider) GetEpisodes(ctx context.Context, mediaID string, season int) ([]Episode, error) {
 	det, err := p.GetDetails(ctx, mediaID)
 	if err != nil {
 		return nil, err
@@ -140,7 +140,7 @@ func (p *AnthologyDizilerProvider) GetEpisodes(ctx context.Context, mediaID stri
 
 var showTVHopeVideoRe = regexp.MustCompile(`(?is)data-hope-video=['"]([^'"]+)['"]`)
 
-func (p *AnthologyDizilerProvider) ResolveStream(ctx context.Context, streamID string) (*StreamResult, error) {
+func (p *AtlasDizilerProvider) ResolveStream(ctx context.Context, streamID string) (*StreamResult, error) {
 	parts := strings.Split(streamID, "|")
 	mediaID := parts[0]
 	title := mediaID
@@ -192,7 +192,7 @@ func (p *AnthologyDizilerProvider) ResolveStream(ctx context.Context, streamID s
 			continue
 		}
 		if s := ExtractYouTubeInnertube(ctx, v.VideoID); s != nil {
-			s.Name = "Anthology Diziler"
+			s.Name = "Atlas Diziler"
 			s.Title = fmt.Sprintf("%s %d. Bölüm • %s (%s)", title, epNum, v.Channel, s.Quality)
 			sources = append(sources, *s)
 			if len(sources) >= 2 {

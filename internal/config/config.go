@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -24,7 +25,7 @@ const (
 	// DefaultUserAgent is the HTTP user agent used for upstream requests.
 	DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 	// DefaultTMDBAPIKey is the default TMDB API key baked into the binary.
-	// TODO: rotate or require this via ATLAS_TMDB_API_KEY in a future release.
+	// It is overridden by the ATLAS_TMDB_API_KEY environment variable if set.
 	DefaultTMDBAPIKey = "500330721680edb6d5f7f12ba7cd9023"
 	// VidlinkTMDBAPIKey is the TMDB key used by VidLink.
 	VidlinkTMDBAPIKey = "68e094699525b18a70bab2f86b1fa706"
@@ -32,21 +33,25 @@ const (
 	RemoteConfigURL = "https://raw.githubusercontent.com/falsisdev/anthology/main/config.json"
 )
 
-// GetAnthologyDir returns the path to a local anthology repo if present.
-func GetAnthologyDir() string {
+// GetAtlasDir returns the path to a local atlas repo if present.
+func GetAtlasDir() string {
+	if env := os.Getenv("ATLAS_DIR"); env != "" {
+		return env
+	}
+	// Deprecated: ANTHOLOGY_DIR is kept as an alias for backward compatibility.
 	if env := os.Getenv("ANTHOLOGY_DIR"); env != "" {
 		return env
 	}
-	// Check adjacent directory ../anthology
+	// Check adjacent directory ../atlas
 	if wd, err := os.Getwd(); err == nil {
-		adj := filepath.Join(filepath.Dir(wd), "anthology")
+		adj := filepath.Join(filepath.Dir(wd), "atlas")
 		if stat, err := os.Stat(adj); err == nil && stat.IsDir() {
 			return adj
 		}
 	}
-	// Check ~/Desktop/Projects/anthology
+	// Check ~/Desktop/Projects/atlas
 	if home, err := os.UserHomeDir(); err == nil {
-		homePath := filepath.Join(home, "Desktop", "Projects", "anthology")
+		homePath := filepath.Join(home, "Desktop", "Projects", "atlas")
 		if stat, err := os.Stat(homePath); err == nil && stat.IsDir() {
 			return homePath
 		}
@@ -58,6 +63,7 @@ func GetAnthologyDir() string {
 type Config struct {
 	Host              string
 	Port              int
+	DataDir           string
 	BaseURL           string
 	TLSEnabled        bool
 	AdminTokenActive  bool
@@ -85,6 +91,7 @@ func Get() *Config {
 			wd = "."
 		}
 		isMultiUser := strings.EqualFold(os.Getenv("AUTH_MODE"), "true") ||
+			strings.EqualFold(os.Getenv("ATLAS_MULTI_USER"), "true") ||
 			strings.EqualFold(os.Getenv("ANTHOLOGY_MULTI_USER"), "true")
 
 		dataDir := strings.TrimSpace(os.Getenv("ATLAS_DATA_DIR"))
@@ -104,6 +111,7 @@ func Get() *Config {
 		globalCfg = &Config{
 			Host:              DefaultHost,
 			Port:              DefaultPort,
+			DataDir:           dataDir,
 			BaseURL:           fmt.Sprintf("http://127.0.0.1:%d", DefaultPort),
 			UserAgent:         DefaultUserAgent,
 			CatalogTTL:        1 * time.Hour,
@@ -117,6 +125,53 @@ func Get() *Config {
 		}
 	})
 	return globalCfg
+}
+
+// GetTMDAPIKey returns the TMDB API key, preferring the ATLAS_TMDB_API_KEY
+// environment variable and falling back to the baked-in default.
+func GetTMDAPIKey() string {
+	if key := strings.TrimSpace(os.Getenv("ATLAS_TMDB_API_KEY")); key != "" {
+		return key
+	}
+	return DefaultTMDBAPIKey
+}
+
+// InsecureTLS reports whether the ATLAS_INSECURE_TLS environment variable is
+// set. When enabled, upstream HTTPS connections skip certificate verification.
+// This is intended for self-signed or internal upstreams only and should not
+// be used in production.
+func InsecureTLS() bool {
+	return strings.EqualFold(os.Getenv("ATLAS_INSECURE_TLS"), "true")
+}
+
+// Validate checks the runtime configuration for common misconfigurations and
+// returns an error if the server cannot start safely. It is intended to be
+// called at startup before binding the listener.
+func Validate() error {
+	cfg := Get()
+	if cfg.Port <= 0 || cfg.Port > 65535 {
+		return fmt.Errorf("invalid port %d: must be between 1 and 65535", cfg.Port)
+	}
+	if cfg.DataDir != "" {
+		if info, err := os.Stat(cfg.DataDir); err != nil {
+			return fmt.Errorf("data dir %q is not accessible: %w", cfg.DataDir, err)
+		} else if !info.IsDir() {
+			return fmt.Errorf("data dir %q is not a directory", cfg.DataDir)
+		}
+	}
+	if dbPath := cfg.DBPath; dbPath != "" {
+		if dir := filepath.Dir(dbPath); dir != "" && dir != "." {
+			if info, err := os.Stat(dir); err != nil {
+				return fmt.Errorf("db path parent %q is not accessible: %w", dir, err)
+			} else if !info.IsDir() {
+				return fmt.Errorf("db path parent %q is not a directory", dir)
+			}
+		}
+	}
+	if os.Getenv("ATLAS_TMDB_API_KEY") == "" {
+		log.Printf("[WARN] Using baked-in default TMDB API key; set ATLAS_TMDB_API_KEY for production")
+	}
+	return nil
 }
 
 // Scheme returns "https" when TLS is enabled, otherwise "http".
@@ -404,14 +459,14 @@ func (w *WatchlistManager) GetProviderQueries(providerID string) []string {
 	return out
 }
 
-// RemoteConfig holds dynamic domain/endpoint overrides from Anthology's config.json.
+// RemoteConfig holds dynamic domain/endpoint overrides from Atlas's config.json.
 var (
 	remoteCfgMu   sync.RWMutex
 	remoteCfgData map[string]any
 	remoteCfgTime time.Time
 )
 
-// LoadRemoteConfig loads Anthology's config.json from local repository or GitHub.
+// LoadRemoteConfig loads Atlas's config.json from local repository or GitHub.
 func LoadRemoteConfig() map[string]any {
 	remoteCfgMu.RLock()
 	if remoteCfgData != nil && time.Since(remoteCfgTime) < 10*time.Minute {
@@ -427,8 +482,8 @@ func LoadRemoteConfig() map[string]any {
 		return remoteCfgData
 	}
 
-	// 1. Try local Anthology config.json first for instant startup
-	if anthDir := GetAnthologyDir(); anthDir != "" {
+	// 1. Try local Atlas config.json first for instant startup
+	if anthDir := GetAtlasDir(); anthDir != "" {
 		localCfgPath := filepath.Join(anthDir, "config.json")
 		if raw, err := os.ReadFile(localCfgPath); err == nil {
 			var parsed map[string]any
@@ -464,7 +519,7 @@ func LoadRemoteConfig() map[string]any {
 	return remoteCfgData
 }
 
-// RemoteString looks up a dot-separated path (e.g. "urls.anime.animecix.base") from Anthology config.json.
+// RemoteString looks up a dot-separated path (e.g. "urls.anime.animecix.base") from Atlas config.json.
 func RemoteString(dotPath, fallback string) string {
 	data := LoadRemoteConfig()
 	parts := strings.Split(dotPath, ".")

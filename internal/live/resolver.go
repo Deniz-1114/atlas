@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Deniz-1114/atlas/internal/config"
 	"github.com/Deniz-1114/atlas/internal/providers"
 )
 
@@ -159,7 +160,7 @@ func NewManager() *Manager {
 		probeClient: &http.Client{
 			Timeout: 3200 * time.Millisecond,
 			Transport: &http.Transport{
-				TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
+				TLSClientConfig:     &tls.Config{InsecureSkipVerify: config.InsecureTLS()},
 				MaxIdleConns:        64,
 				MaxIdleConnsPerHost: 16,
 				IdleConnTimeout:     60 * time.Second,

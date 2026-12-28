@@ -249,7 +249,7 @@ func GetTMDBTitleYear(ctx context.Context, mediaType string, tmdbID int) string 
 		ReleaseDate  string `json:"release_date"`
 		FirstAirDate string `json:"first_air_date"`
 	}
-	u := fmt.Sprintf("https://api.themoviedb.org/3/%s/%d?api_key=%s&language=tr-TR", endpoint, tmdbID, config.DefaultTMDBAPIKey)
+	u := fmt.Sprintf("https://api.themoviedb.org/3/%s/%d?api_key=%s&language=tr-TR", endpoint, tmdbID, config.GetTMDAPIKey())
 	if err := FetchJSON(ctx, u, nil, &raw); err != nil {
 		return ""
 	}
@@ -268,7 +268,7 @@ func fetchTMDBList(ctx context.Context, path, forcedType string) []TMDBSearchRes
 	if strings.Contains(path, "?") {
 		sep = "&"
 	}
-	u := fmt.Sprintf("https://api.themoviedb.org/3%s%sapi_key=%s&language=tr-TR", path, sep, config.DefaultTMDBAPIKey)
+	u := fmt.Sprintf("https://api.themoviedb.org/3%s%sapi_key=%s&language=tr-TR", path, sep, config.GetTMDAPIKey())
 	var res struct {
 		Results []tmdbRawListItem `json:"results"`
 	}
@@ -379,7 +379,7 @@ func GetTMDBDetails(ctx context.Context, mediaType string, tmdbID int) (*TMDBFul
 	}
 	u := fmt.Sprintf(
 		"https://api.themoviedb.org/3/%s/%d?api_key=%s&language=tr-TR&append_to_response=%s",
-		endpoint, tmdbID, config.DefaultTMDBAPIKey, appended,
+		endpoint, tmdbID, config.GetTMDAPIKey(), appended,
 	)
 
 	var raw struct {
@@ -486,7 +486,7 @@ func GetTMDBDetails(ctx context.Context, mediaType string, tmdbID int) (*TMDBFul
 	// Fallback overview in English if tr-TR overview is empty
 	overview := strings.TrimSpace(raw.Overview)
 	if overview == "" {
-		enU := fmt.Sprintf("https://api.themoviedb.org/3/%s/%d?api_key=%s&language=en-US", endpoint, tmdbID, config.DefaultTMDBAPIKey)
+		enU := fmt.Sprintf("https://api.themoviedb.org/3/%s/%d?api_key=%s&language=en-US", endpoint, tmdbID, config.GetTMDAPIKey())
 		var enRaw struct {
 			Overview string `json:"overview"`
 		}
@@ -705,7 +705,7 @@ func GetTMDBPersonCredits(ctx context.Context, personID int) ([]TMDBSearchResult
 	}
 	u := fmt.Sprintf(
 		"https://api.themoviedb.org/3/person/%d/combined_credits?api_key=%s&language=tr-TR",
-		personID, config.DefaultTMDBAPIKey,
+		personID, config.GetTMDAPIKey(),
 	)
 	var raw struct {
 		Cast []tmdbRawListItem `json:"cast"`

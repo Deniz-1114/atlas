@@ -31,7 +31,7 @@ type NamedSource struct {
 	URL  string `json:"url"`
 }
 
-// Channel represents a parsed Live TV channel from Anthology's canli.m3u.
+// Channel represents a parsed Live TV channel from Atlas's canli.m3u.
 type Channel struct {
 	ID            string        `json:"id"`
 	Key           string        `json:"key"`
@@ -127,7 +127,7 @@ func isKoolPlaceholder(u string) bool {
 	return strings.Contains(low, "kool.ws/live/play/") || (strings.Contains(low, "/live/") && strings.Contains(low, "anthology-live"))
 }
 
-// ParseM3U parses an Anthology canli.m3u string into structured Channel entries.
+// ParseM3U parses an Atlas canli.m3u string into structured Channel entries.
 func ParseM3U(content string) []Channel {
 	lines := strings.Split(content, "\n")
 	channels := make([]Channel, 0, 400)
@@ -274,7 +274,7 @@ func InvalidateCatalogCache() {
 	bumpLiveCacheEpoch()
 }
 
-// GetChannels returns all Live TV channels from Anthology's canli.m3u merged with configured extra M3U sources.
+// GetChannels returns all Live TV channels from Atlas's canli.m3u merged with configured extra M3U sources.
 func GetChannels(ctx context.Context) []Channel {
 	channels, _ := getChannelsInternal(ctx, false)
 	return channels
@@ -309,8 +309,8 @@ func getChannelsInternal(ctx context.Context, forceRefresh bool) ([]Channel, Cat
 
 	var rawM3U string
 
-	// 1. Check local anthology clone if present
-	if anthDir := config.GetAnthologyDir(); anthDir != "" {
+	// 1. Check local atlas clone if present
+	if anthDir := config.GetAtlasDir(); anthDir != "" {
 		localPath := filepath.Join(anthDir, "providers", "M3U", "Liste", "canli.m3u")
 		if b, err := os.ReadFile(localPath); err == nil && strings.Contains(string(b), "#EXTINF") {
 			rawM3U = string(b)

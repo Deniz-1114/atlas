@@ -242,7 +242,7 @@ func (h *Handler) handleLiveEPG(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// HandleGuideXML serves /guide.xml.gz and /guide.xml for Kodi/TiviMate/Ufuk XMLTV consumers.
+// HandleGuideXML serves /guide.xml.gz and /guide.xml for Kodi/TiviMate/Atlas XMLTV consumers.
 func (h *Handler) HandleGuideXML(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	gzBytes := live.GetGuideGzip(r.Context())

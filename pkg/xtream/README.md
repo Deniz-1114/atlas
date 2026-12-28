@@ -7,7 +7,7 @@ XTREAM_USERNAME=viewer
 XTREAM_PASSWORD='use-a-long-random-password'
 ```
 
-The variables work with Docker (`docker run -e XTREAM_USERNAME=... -e XTREAM_PASSWORD=...`) and with desktop executables. The executable also accepts `--xtream-username` and `--xtream-password` flags, which take precedence over the environment. If Atlas is behind a reverse proxy or needs to publish a different client-facing address, configure `ANTHOLOGY_PUBLIC_URL` (or `--public-url`) so generated stream links use the externally reachable base URL.
+The variables work with Docker (`docker run -e XTREAM_USERNAME=... -e XTREAM_PASSWORD=...`) and with desktop executables. The executable also accepts `--xtream-username` and `--xtream-password` flags, which take precedence over the environment. If Atlas is behind a reverse proxy or needs to publish a different client-facing address, configure `ATLAS_PUBLIC_URL` (or `--public-url`) so generated stream links use the externally reachable base URL.
 
 Use the server base URL and credentials in an Xtream-compatible player. Common endpoints are:
 

@@ -56,7 +56,7 @@ type contextKey string
 
 const RequestHostKey contextKey = "atlas_request_host"
 
-func (v *AnthologyVFS) baseURL(ctx context.Context) string {
+func (v *AtlasVFS) baseURL(ctx context.Context) string {
 	if ctx != nil {
 		if h, ok := ctx.Value(RequestHostKey).(string); ok && h != "" {
 			return "http://" + h
@@ -71,8 +71,8 @@ type SourceDiscoveryFunc func(ctx context.Context, mediaType string, tmdbID int,
 // SubtitleResolverFunc is a callback used by VFS to dynamically fetch and format subtitles on demand.
 type SubtitleResolverFunc func(ctx context.Context, mediaType string, tmdbID int, title, origTitle, year string, season, episode int, lang, format string) ([]byte, error)
 
-// AnthologyVFS implements golang.org/x/net/webdav.FileSystem with on-demand lazy loading.
-type AnthologyVFS struct {
+// AtlasVFS implements golang.org/x/net/webdav.FileSystem with on-demand lazy loading.
+type AtlasVFS struct {
 	cfg         *config.Config
 	wl          *config.WatchlistManager
 	lib         *config.LibraryManager
@@ -90,8 +90,8 @@ type indexedMedia struct {
 	Item       providers.MediaItem
 }
 
-func NewAnthologyVFS(cfg *config.Config, cache *MemoryCache) *AnthologyVFS {
-	return &AnthologyVFS{
+func NewAtlasVFS(cfg *config.Config, cache *MemoryCache) *AtlasVFS {
+	return &AtlasVFS{
 		cfg:       cfg,
 		wl:        config.Watchlist(),
 		lib:       config.Library(),
@@ -102,21 +102,21 @@ func NewAnthologyVFS(cfg *config.Config, cache *MemoryCache) *AnthologyVFS {
 }
 
 // SetSourceDiscoverer wires the MultiResolver discovery callback into the VFS.
-func (v *AnthologyVFS) SetSourceDiscoverer(fn SourceDiscoveryFunc) {
+func (v *AtlasVFS) SetSourceDiscoverer(fn SourceDiscoveryFunc) {
 	v.discoverFn = fn
 }
 
 // SetSubtitleResolver wires the subtitle resolution callback into the VFS.
-func (v *AnthologyVFS) SetSubtitleResolver(fn SubtitleResolverFunc) {
+func (v *AtlasVFS) SetSubtitleResolver(fn SubtitleResolverFunc) {
 	v.subResolver = fn
 }
 
 // SetLiveChannelLister wires the Live TV channel listing callback into the VFS.
-func (v *AnthologyVFS) SetLiveChannelLister(fn LiveChannelListFunc) {
+func (v *AtlasVFS) SetLiveChannelLister(fn LiveChannelListFunc) {
 	v.liveLister = fn
 }
 
-func (v *AnthologyVFS) cleanSegments(name string) []string {
+func (v *AtlasVFS) cleanSegments(name string) []string {
 	cleaned := path.Clean("/" + strings.TrimSpace(name))
 	cleaned = strings.TrimPrefix(cleaned, "/dav")
 	cleaned = strings.Trim(cleaned, "/")
@@ -138,7 +138,7 @@ func isIgnoredMacFile(seg string) bool {
 }
 
 // Mkdir supports legacy MKCOL search or directory creation.
-func (v *AnthologyVFS) Mkdir(ctx context.Context, name string, perm os.FileMode) error {
+func (v *AtlasVFS) Mkdir(ctx context.Context, name string, perm os.FileMode) error {
 	segs := v.cleanSegments(name)
 	if len(segs) == 2 && segs[0] == FolderWatchlist {
 		query := strings.TrimSpace(segs[1])
@@ -167,7 +167,7 @@ func (v *AnthologyVFS) Mkdir(ctx context.Context, name string, perm os.FileMode)
 
 // getLibraryItems returns library items scoped to the authenticated user in multi-user mode,
 // or the local library in single-user mode.
-func (v *AnthologyVFS) getLibraryItems(ctx context.Context, mediaType string) []config.LibraryItem {
+func (v *AtlasVFS) getLibraryItems(ctx context.Context, mediaType string) []config.LibraryItem {
 	if v.cfg.MultiUser {
 		if u, ok := auth.UserFromContext(ctx); ok && u != nil {
 			items, err := auth.DB().GetUserLibraryByType(u.ID, mediaType)
@@ -182,7 +182,7 @@ func (v *AnthologyVFS) getLibraryItems(ctx context.Context, mediaType string) []
 }
 
 // RemoveAll removes a movie, series, or anime from the library when deleted via WebDAV (Finder, Explorer, media players).
-func (v *AnthologyVFS) RemoveAll(ctx context.Context, name string) error {
+func (v *AtlasVFS) RemoveAll(ctx context.Context, name string) error {
 	segs := v.cleanSegments(name)
 	if len(segs) == 2 {
 		rootCat := segs[0]
@@ -226,11 +226,11 @@ func (v *AnthologyVFS) RemoveAll(ctx context.Context, name string) error {
 	return os.ErrPermission
 }
 
-func (v *AnthologyVFS) Rename(ctx context.Context, oldName, newName string) error {
+func (v *AtlasVFS) Rename(ctx context.Context, oldName, newName string) error {
 	return os.ErrPermission
 }
 
-func (v *AnthologyVFS) Stat(ctx context.Context, name string) (os.FileInfo, error) {
+func (v *AtlasVFS) Stat(ctx context.Context, name string) (os.FileInfo, error) {
 	f, err := v.OpenFile(ctx, name, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, err
@@ -239,7 +239,7 @@ func (v *AnthologyVFS) Stat(ctx context.Context, name string) (os.FileInfo, erro
 	return f.Stat()
 }
 
-func (v *AnthologyVFS) OpenFile(ctx context.Context, name string, flag int, perm os.FileMode) (webdav.File, error) {
+func (v *AtlasVFS) OpenFile(ctx context.Context, name string, flag int, perm os.FileMode) (webdav.File, error) {
 	segs := v.cleanSegments(name)
 	for _, s := range segs {
 		if isIgnoredMacFile(s) {
@@ -289,7 +289,7 @@ func (v *AnthologyVFS) OpenFile(ctx context.Context, name string, flag int, perm
 
 // ── Library Movies Handler (/dav/Filmler/...) ──────────────────────────────────
 
-func (v *AnthologyVFS) handleLibraryMovies(ctx context.Context, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleLibraryMovies(ctx context.Context, rest []string) (webdav.File, error) {
 	movies := v.getLibraryItems(ctx, "movie")
 
 	if len(rest) == 0 {
@@ -392,7 +392,7 @@ func (v *AnthologyVFS) handleLibraryMovies(ctx context.Context, rest []string) (
 
 // ── Library Series & Anime Handler (/dav/Diziler/... & /dav/Animeler/...) ─────
 
-func (v *AnthologyVFS) ensureItemSeasons(ctx context.Context, item *config.LibraryItem) []config.LibrarySeason {
+func (v *AtlasVFS) ensureItemSeasons(ctx context.Context, item *config.LibraryItem) []config.LibrarySeason {
 	if len(item.Seasons) > 0 {
 		return item.Seasons
 	}
@@ -408,7 +408,7 @@ func (v *AnthologyVFS) ensureItemSeasons(ctx context.Context, item *config.Libra
 	return []config.LibrarySeason{{SeasonNumber: 1, EpisodeCount: 12}}
 }
 
-func (v *AnthologyVFS) handleLibrarySeriesOrAnime(ctx context.Context, mediaType, rootFolder string, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleLibrarySeriesOrAnime(ctx context.Context, mediaType, rootFolder string, rest []string) (webdav.File, error) {
 	items := v.getLibraryItems(ctx, mediaType)
 
 	if len(rest) == 0 {
@@ -586,7 +586,7 @@ func (v *AnthologyVFS) handleLibrarySeriesOrAnime(ctx context.Context, mediaType
 
 // ── On-Demand Working Source Picker (/dav/_Kaynak_Sec_/) ───────────────────
 
-func (v *AnthologyVFS) handleSourcePicker(ctx context.Context, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleSourcePicker(ctx context.Context, rest []string) (webdav.File, error) {
 	if len(rest) == 0 {
 		children := []fs.FileInfo{
 			NewDirFileInfo(FolderMovies, v.bootTime),
@@ -708,7 +708,7 @@ func (v *AnthologyVFS) handleSourcePicker(ctx context.Context, rest []string) (w
 	return nil, os.ErrNotExist
 }
 
-func (v *AnthologyVFS) buildWorkingSourceFiles(ctx context.Context, item *config.LibraryItem, mediaType string, season, episode int) (map[string]*VirtualFile, []string) {
+func (v *AtlasVFS) buildWorkingSourceFiles(ctx context.Context, item *config.LibraryItem, mediaType string, season, episode int) (map[string]*VirtualFile, []string) {
 	filesMap := make(map[string]*VirtualFile)
 	var ordered []string
 
@@ -793,7 +793,7 @@ func parseEpisodeFolderNumber(name string) int {
 
 // ── Legacy Provider Explorer (/dav/_Tum_Saglayicilar/) ─────────────────────
 
-func (v *AnthologyVFS) handleLegacyAll(ctx context.Context, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleLegacyAll(ctx context.Context, rest []string) (webdav.File, error) {
 	if len(rest) == 0 {
 		var children []fs.FileInfo
 		for _, prov := range providers.All() {
@@ -809,7 +809,7 @@ func (v *AnthologyVFS) handleLegacyAll(ctx context.Context, rest []string) (webd
 	return v.handleProviderRoot(ctx, prov, rest[1:])
 }
 
-func (v *AnthologyVFS) handleProviderRoot(ctx context.Context, prov providers.Provider, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleProviderRoot(ctx context.Context, prov providers.Provider, rest []string) (webdav.File, error) {
 	if len(rest) == 0 {
 		children := []fs.FileInfo{
 			NewDirFileInfo(FolderCatalog, v.bootTime),
@@ -829,7 +829,7 @@ func (v *AnthologyVFS) handleProviderRoot(ctx context.Context, prov providers.Pr
 	}
 }
 
-func (v *AnthologyVFS) handleProviderCatalog(ctx context.Context, prov providers.Provider, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleProviderCatalog(ctx context.Context, prov providers.Provider, rest []string) (webdav.File, error) {
 	items, err := v.getCatalogCached(ctx, prov)
 	if err != nil && len(items) == 0 {
 		items = nil
@@ -864,7 +864,7 @@ func (v *AnthologyVFS) handleProviderCatalog(ctx context.Context, prov providers
 	return v.handleMediaItem(ctx, prov, itemFolder, media, rest[1:])
 }
 
-func (v *AnthologyVFS) handleProviderSearch(ctx context.Context, prov providers.Provider, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleProviderSearch(ctx context.Context, prov providers.Provider, rest []string) (webdav.File, error) {
 	if len(rest) == 0 {
 		queries := v.wl.GetProviderQueries(prov.ID())
 		var children []fs.FileInfo
@@ -907,7 +907,7 @@ func (v *AnthologyVFS) handleProviderSearch(ctx context.Context, prov providers.
 	return v.handleMediaItem(ctx, prov, itemFolder, media, rest[2:])
 }
 
-func (v *AnthologyVFS) handleWatchlist(ctx context.Context, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleWatchlist(ctx context.Context, rest []string) (webdav.File, error) {
 	if len(rest) == 0 {
 		queries := v.wl.GetGlobalQueries()
 		var children []fs.FileInfo
@@ -953,7 +953,7 @@ func (v *AnthologyVFS) handleWatchlist(ctx context.Context, rest []string) (webd
 	return v.handleMediaItem(ctx, prov, itemFolder, entry.Item, rest[2:])
 }
 
-func (v *AnthologyVFS) handleMediaItem(ctx context.Context, prov providers.Provider, itemFolder string, item providers.MediaItem, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleMediaItem(ctx context.Context, prov providers.Provider, itemFolder string, item providers.MediaItem, rest []string) (webdav.File, error) {
 	detail, err := v.getDetailsCached(ctx, prov, item)
 	if err != nil || detail == nil {
 		detail = &providers.MediaDetail{
@@ -1048,7 +1048,7 @@ func (v *AnthologyVFS) handleMediaItem(ctx context.Context, prov providers.Provi
 	return nil, os.ErrNotExist
 }
 
-func (v *AnthologyVFS) buildEpisodeFiles(ctx context.Context, prov providers.Provider, seriesTitle string, seasonNum int, eps []providers.Episode) map[string]*VirtualFile {
+func (v *AtlasVFS) buildEpisodeFiles(ctx context.Context, prov providers.Provider, seriesTitle string, seasonNum int, eps []providers.Episode) map[string]*VirtualFile {
 	out := make(map[string]*VirtualFile)
 	for idx, ep := range eps {
 		epNum := ep.Number
@@ -1067,7 +1067,7 @@ func (v *AnthologyVFS) buildEpisodeFiles(ctx context.Context, prov providers.Pro
 	return out
 }
 
-func (v *AnthologyVFS) buildMovieFiles(ctx context.Context, prov providers.Provider, detail *providers.MediaDetail) map[string]*VirtualFile {
+func (v *AtlasVFS) buildMovieFiles(ctx context.Context, prov providers.Provider, detail *providers.MediaDetail) map[string]*VirtualFile {
 	out := make(map[string]*VirtualFile)
 	baseTitle := SanitizeFileName(detail.Title)
 	if detail.Year != "" && !strings.Contains(baseTitle, fmt.Sprintf("(%s)", detail.Year)) {
@@ -1103,7 +1103,7 @@ func parseSeasonFolderNumber(folder string) int {
 	return n
 }
 
-func (v *AnthologyVFS) getCatalogCached(ctx context.Context, prov providers.Provider) ([]providers.MediaItem, error) {
+func (v *AtlasVFS) getCatalogCached(ctx context.Context, prov providers.Provider) ([]providers.MediaItem, error) {
 	key := "catalog:" + prov.ID()
 	if val, ok := v.cache.Get(key); ok {
 		if items, ok := val.([]providers.MediaItem); ok {
@@ -1120,7 +1120,7 @@ func (v *AnthologyVFS) getCatalogCached(ctx context.Context, prov providers.Prov
 	return items, nil
 }
 
-func (v *AnthologyVFS) getSearchCached(ctx context.Context, prov providers.Provider, query string) ([]providers.MediaItem, error) {
+func (v *AtlasVFS) getSearchCached(ctx context.Context, prov providers.Provider, query string) ([]providers.MediaItem, error) {
 	key := fmt.Sprintf("search:%s:%s", prov.ID(), strings.ToLower(strings.TrimSpace(query)))
 	if val, ok := v.cache.Get(key); ok {
 		if items, ok := val.([]providers.MediaItem); ok {
@@ -1137,7 +1137,7 @@ func (v *AnthologyVFS) getSearchCached(ctx context.Context, prov providers.Provi
 	return items, nil
 }
 
-func (v *AnthologyVFS) getDetailsCached(ctx context.Context, prov providers.Provider, item providers.MediaItem) (*providers.MediaDetail, error) {
+func (v *AtlasVFS) getDetailsCached(ctx context.Context, prov providers.Provider, item providers.MediaItem) (*providers.MediaDetail, error) {
 	key := fmt.Sprintf("details:%s:%s", prov.ID(), item.ID)
 	if val, ok := v.cache.Get(key); ok {
 		if det, ok := val.(*providers.MediaDetail); ok {
@@ -1154,7 +1154,7 @@ func (v *AnthologyVFS) getDetailsCached(ctx context.Context, prov providers.Prov
 	return det, nil
 }
 
-func (v *AnthologyVFS) getEpisodesCached(ctx context.Context, prov providers.Provider, detail *providers.MediaDetail, season int) ([]providers.Episode, error) {
+func (v *AtlasVFS) getEpisodesCached(ctx context.Context, prov providers.Provider, detail *providers.MediaDetail, season int) ([]providers.Episode, error) {
 	key := fmt.Sprintf("episodes:%s:%s:%d", prov.ID(), detail.ID, season)
 	if val, ok := v.cache.Get(key); ok {
 		if eps, ok := val.([]providers.Episode); ok {
@@ -1177,7 +1177,7 @@ func (v *AnthologyVFS) getEpisodesCached(ctx context.Context, prov providers.Pro
 	return eps, nil
 }
 
-func (v *AnthologyVFS) getGlobalWatchlistCached(ctx context.Context, query string) map[string]indexedMedia {
+func (v *AtlasVFS) getGlobalWatchlistCached(ctx context.Context, query string) map[string]indexedMedia {
 	cleanQuery := strings.ToLower(strings.TrimSpace(query))
 	key := "watchlist:" + cleanQuery
 	if val, ok := v.cache.Get(key); ok {
@@ -1216,7 +1216,7 @@ func (v *AnthologyVFS) getGlobalWatchlistCached(ctx context.Context, query strin
 	return results
 }
 
-func (v *AnthologyVFS) indexMediaItems(providerID string, items []providers.MediaItem, prefixProvider bool) map[string]providers.MediaItem {
+func (v *AtlasVFS) indexMediaItems(providerID string, items []providers.MediaItem, prefixProvider bool) map[string]providers.MediaItem {
 	folderMap := make(map[string]providers.MediaItem)
 	for _, it := range items {
 		title := SanitizeFileName(it.Title)
@@ -1250,7 +1250,7 @@ func (v *AnthologyVFS) indexMediaItems(providerID string, items []providers.Medi
 	return folderMap
 }
 
-func (v *AnthologyVFS) lookupIndexedMedia(providerID, folderName string) (indexedMedia, bool) {
+func (v *AtlasVFS) lookupIndexedMedia(providerID, folderName string) (indexedMedia, bool) {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
 	it, ok := v.itemIndex[folderKey(providerID, folderName)]
@@ -1261,7 +1261,7 @@ func folderKey(providerID, folderName string) string {
 	return strings.ToLower(providerID) + "::" + strings.ToLower(folderName)
 }
 
-func (v *AnthologyVFS) resolveProviderSearchQuery(providerID, folderName string) string {
+func (v *AtlasVFS) resolveProviderSearchQuery(providerID, folderName string) string {
 	queries := v.wl.GetProviderQueries(providerID)
 	for _, q := range queries {
 		if SanitizeFileName(q) == folderName {
@@ -1271,7 +1271,7 @@ func (v *AnthologyVFS) resolveProviderSearchQuery(providerID, folderName string)
 	return folderName
 }
 
-func (v *AnthologyVFS) resolveGlobalSearchQuery(folderName string) string {
+func (v *AtlasVFS) resolveGlobalSearchQuery(folderName string) string {
 	queries := v.wl.GetGlobalQueries()
 	for _, q := range queries {
 		if SanitizeFileName(q) == folderName {
@@ -1283,7 +1283,7 @@ func (v *AnthologyVFS) resolveGlobalSearchQuery(folderName string) string {
 
 // ── Live TV Handler (/dav/Canli_TV/...) ──────────────────────────────────────
 
-func (v *AnthologyVFS) handleLiveTV(ctx context.Context, rest []string) (webdav.File, error) {
+func (v *AtlasVFS) handleLiveTV(ctx context.Context, rest []string) (webdav.File, error) {
 	if v.liveLister == nil {
 		if len(rest) == 0 {
 			return NewVirtualDir(FolderLiveTV, nil, v.bootTime), nil

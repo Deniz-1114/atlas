@@ -60,7 +60,7 @@ func setupTestServer(t *testing.T, multiUser bool) (*config.Config, *auth.Databa
 	}
 
 	cache := vfs.NewMemoryCache()
-	virtualFS := vfs.NewAnthologyVFS(cfg, cache)
+	virtualFS := vfs.NewAtlasVFS(cfg, cache)
 	proxyHandler := stream.NewProxyHandler(cfg, cache)
 	multiResolver := stream.NewMultiResolver(proxyHandler)
 	h := NewHandler(cfg, cache, multiResolver)

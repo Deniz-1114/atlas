@@ -30,7 +30,7 @@ type ProxyHandler struct {
 
 func NewProxyHandler(cfg *config.Config, cache *vfs.MemoryCache) *ProxyHandler {
 	tr := &http.Transport{
-		TLSClientConfig:       &tls.Config{InsecureSkipVerify: true},
+		TLSClientConfig:       &tls.Config{InsecureSkipVerify: config.InsecureTLS()},
 		MaxIdleConns:          200,
 		MaxIdleConnsPerHost:   32,
 		IdleConnTimeout:       90 * time.Second,

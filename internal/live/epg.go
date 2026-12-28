@@ -454,7 +454,7 @@ func (s *EPGStore) EnsureLoaded(ctx context.Context, blocking bool) {
 	}
 }
 
-// Refresh downloads XMLTV feeds, maps them to Anthology's Live TV channels, and updates cache.
+// Refresh downloads XMLTV feeds, maps them to Atlas's Live TV channels, and updates cache.
 func (s *EPGStore) Refresh(ctx context.Context) {
 	s.refreshMu.Lock()
 	defer s.refreshMu.Unlock()
@@ -535,7 +535,7 @@ func (s *EPGStore) Refresh(ctx context.Context) {
 			if err != nil {
 				return
 			}
-			req.Header.Set("User-Agent", "Mozilla/5.0 AnthologyEPG/1.0")
+			req.Header.Set("User-Agent", "Mozilla/5.0 AtlasEPG/1.0")
 			resp, err := client.Do(req)
 			if err != nil {
 				return
@@ -610,7 +610,7 @@ func (s *EPGStore) Refresh(ctx context.Context) {
 		return
 	}
 
-	outDoc := xmlTVDoc{Generator: "Anthology Native Go EPG"}
+	outDoc := xmlTVDoc{Generator: "Atlas Native Go EPG"}
 	progMap := make(map[string][]EPGProgramme, len(bestPerChannel))
 
 	keys := make([]string, 0, len(bestPerChannel))

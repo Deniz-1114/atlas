@@ -13,14 +13,14 @@ const (
 	nuvioBaseSeriesURL = "https://raw.githubusercontent.com/mooncrown04/m3ubirlestir/main/nuvio_dizi_parcalari"
 )
 
-type AnthologyM3UProvider struct{}
+type AtlasM3UProvider struct{}
 
 func init() {
-	Register(&AnthologyM3UProvider{})
+	Register(&AtlasM3UProvider{})
 }
 
-func (p *AnthologyM3UProvider) ID() string   { return "anthology_m3u" }
-func (p *AnthologyM3UProvider) Name() string { return "Anthology_M3U_Arsiv" }
+func (p *AtlasM3UProvider) ID() string   { return "atlas_m3u" }
+func (p *AtlasM3UProvider) Name() string { return "Atlas_M3U_Arsiv" }
 
 func getTurkishLetterGroup(title string) string {
 	norm := FoldTurkish(strings.TrimSpace(title))
@@ -37,7 +37,7 @@ func getTurkishLetterGroup(title string) string {
 	return "diger"
 }
 
-func (p *AnthologyM3UProvider) GetCatalog(ctx context.Context, page int) ([]MediaItem, error) {
+func (p *AtlasM3UProvider) GetCatalog(ctx context.Context, page int) ([]MediaItem, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -51,7 +51,7 @@ func (p *AnthologyM3UProvider) GetCatalog(ctx context.Context, page int) ([]Medi
 	return p.parseM3UEntries(body, 60), nil
 }
 
-func (p *AnthologyM3UProvider) Search(ctx context.Context, query string) ([]MediaItem, error) {
+func (p *AtlasM3UProvider) Search(ctx context.Context, query string) ([]MediaItem, error) {
 	grp := getTurkishLetterGroup(query)
 	var items []MediaItem
 	qLower := strings.ToLower(strings.TrimSpace(query))
@@ -82,7 +82,7 @@ func (p *AnthologyM3UProvider) Search(ctx context.Context, query string) ([]Medi
 	return items, nil
 }
 
-func (p *AnthologyM3UProvider) parseM3UEntries(m3u string, limit int) []MediaItem {
+func (p *AtlasM3UProvider) parseM3UEntries(m3u string, limit int) []MediaItem {
 	var items []MediaItem
 	seen := make(map[string]bool)
 	lines := strings.Split(m3u, "\n")
@@ -119,7 +119,7 @@ func (p *AnthologyM3UProvider) parseM3UEntries(m3u string, limit int) []MediaIte
 	return items
 }
 
-func (p *AnthologyM3UProvider) GetDetails(ctx context.Context, mediaID string) (*MediaDetail, error) {
+func (p *AtlasM3UProvider) GetDetails(ctx context.Context, mediaID string) (*MediaDetail, error) {
 	trimmed := strings.TrimPrefix(mediaID, "m3u:")
 	parts := strings.SplitN(trimmed, "|||", 2)
 	title := parts[0]
@@ -138,11 +138,11 @@ func (p *AnthologyM3UProvider) GetDetails(ctx context.Context, mediaID string) (
 	}, nil
 }
 
-func (p *AnthologyM3UProvider) GetEpisodes(ctx context.Context, mediaID string, season int) ([]Episode, error) {
+func (p *AtlasM3UProvider) GetEpisodes(ctx context.Context, mediaID string, season int) ([]Episode, error) {
 	return nil, nil
 }
 
-func (p *AnthologyM3UProvider) ResolveStream(ctx context.Context, streamID string) (*StreamResult, error) {
+func (p *AtlasM3UProvider) ResolveStream(ctx context.Context, streamID string) (*StreamResult, error) {
 	u := streamID
 	if strings.HasPrefix(u, "m3u:") {
 		parts := strings.SplitN(strings.TrimPrefix(u, "m3u:"), "|||", 2)
@@ -151,7 +151,7 @@ func (p *AnthologyM3UProvider) ResolveStream(ctx context.Context, streamID strin
 		}
 	}
 	if !strings.HasPrefix(u, "http") {
-		return nil, fmt.Errorf("anthology_m3u: invalid stream URL %s", streamID)
+		return nil, fmt.Errorf("atlas_m3u: invalid stream URL %s", streamID)
 	}
 	isHLS := strings.Contains(u, ".m3u8") || strings.Contains(u, "/vs/")
 	format := "mp4"
@@ -160,7 +160,7 @@ func (p *AnthologyM3UProvider) ResolveStream(ctx context.Context, streamID strin
 	}
 	return SelectBestStream([]StreamSource{
 		{
-			Name:    "Anthology M3U Arşiv",
+			Name:    "Atlas M3U Arşiv",
 			Title:   "M3U Arşiv • 1080p",
 			URL:     u,
 			Quality: "1080p",

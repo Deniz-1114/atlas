@@ -27,7 +27,7 @@ const DefaultTimeout = 15 * time.Second
 var sharedHTTPClient = &http.Client{
 	Timeout: 18 * time.Second,
 	Transport: &http.Transport{
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: config.InsecureTLS()},
 		ForceAttemptHTTP2:   true,
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 20,
@@ -38,7 +38,7 @@ var sharedHTTPClient = &http.Client{
 var http11Client = &http.Client{
 	Timeout: 18 * time.Second,
 	Transport: &http.Transport{
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: config.InsecureTLS()},
 		ForceAttemptHTTP2:   false,
 		TLSNextProto:        make(map[string]func(authority string, c *tls.Conn) http.RoundTripper),
 		MaxIdleConns:        100,
@@ -50,7 +50,7 @@ var http11Client = &http.Client{
 var noRedirectHTTPClient = &http.Client{
 	Timeout: 12 * time.Second,
 	Transport: &http.Transport{
-		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
+		TLSClientConfig:   &tls.Config{InsecureSkipVerify: config.InsecureTLS()},
 		ForceAttemptHTTP2: true,
 	},
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -1885,7 +1885,7 @@ func ResolveTMDBInfo(ctx context.Context, rawID string, mediaType MediaType) (*T
 		return nil, fmt.Errorf("empty TMDB ID")
 	}
 
-	apiKey := config.DefaultTMDBAPIKey
+	apiKey := config.GetTMDAPIKey()
 	isSeries := mediaType == MediaTypeSeries || mediaType == MediaTypeAnime
 
 	if strings.HasPrefix(cleanID, "tt") {
@@ -2011,7 +2011,7 @@ func TMDBPopularCatalog(ctx context.Context, includeMovies, includeTV bool, page
 	}
 	var items []MediaItem
 	if includeMovies {
-		u := fmt.Sprintf("https://api.themoviedb.org/3/movie/popular?api_key=%s&language=tr-TR&page=%d", config.DefaultTMDBAPIKey, page)
+		u := fmt.Sprintf("https://api.themoviedb.org/3/movie/popular?api_key=%s&language=tr-TR&page=%d", config.GetTMDAPIKey(), page)
 		var res struct {
 			Results []struct {
 				ID          int    `json:"id"`
@@ -2037,7 +2037,7 @@ func TMDBPopularCatalog(ctx context.Context, includeMovies, includeTV bool, page
 		}
 	}
 	if includeTV {
-		u := fmt.Sprintf("https://api.themoviedb.org/3/tv/popular?api_key=%s&language=tr-TR&page=%d", config.DefaultTMDBAPIKey, page)
+		u := fmt.Sprintf("https://api.themoviedb.org/3/tv/popular?api_key=%s&language=tr-TR&page=%d", config.GetTMDAPIKey(), page)
 		var res struct {
 			Results []struct {
 				ID           int    `json:"id"`
@@ -2069,7 +2069,7 @@ func TMDBPopularCatalog(ctx context.Context, includeMovies, includeTV bool, page
 func TMDBSearchCatalog(ctx context.Context, query string, includeMovies, includeTV bool) ([]MediaItem, error) {
 	var items []MediaItem
 	if includeMovies {
-		u := fmt.Sprintf("https://api.themoviedb.org/3/search/movie?api_key=%s&language=tr-TR&query=%s", config.DefaultTMDBAPIKey, url.QueryEscape(query))
+		u := fmt.Sprintf("https://api.themoviedb.org/3/search/movie?api_key=%s&language=tr-TR&query=%s", config.GetTMDAPIKey(), url.QueryEscape(query))
 		var res struct {
 			Results []struct {
 				ID          int    `json:"id"`
@@ -2095,7 +2095,7 @@ func TMDBSearchCatalog(ctx context.Context, query string, includeMovies, include
 		}
 	}
 	if includeTV {
-		u := fmt.Sprintf("https://api.themoviedb.org/3/search/tv?api_key=%s&language=tr-TR&query=%s", config.DefaultTMDBAPIKey, url.QueryEscape(query))
+		u := fmt.Sprintf("https://api.themoviedb.org/3/search/tv?api_key=%s&language=tr-TR&query=%s", config.GetTMDAPIKey(), url.QueryEscape(query))
 		var res struct {
 			Results []struct {
 				ID           int    `json:"id"`

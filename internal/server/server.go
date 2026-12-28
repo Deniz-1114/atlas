@@ -131,7 +131,7 @@ func Start(opts Options) (*Instance, error) {
 	go func() { _ = config.LoadRemoteConfig() }()
 
 	cache := vfs.NewMemoryCache()
-	virtualFS := vfs.NewAnthologyVFS(cfg, cache)
+	virtualFS := vfs.NewAtlasVFS(cfg, cache)
 	proxyHandler := stream.NewProxyHandler(cfg, cache)
 	multiResolver := stream.NewMultiResolver(proxyHandler)
 

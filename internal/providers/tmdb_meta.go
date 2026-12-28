@@ -173,7 +173,7 @@ func GetTMDBMovieTitles(ctx context.Context, tmdbID int) (string, []string, erro
 			} `json:"translations"`
 		} `json:"translations"`
 	}
-	endpoint := fmt.Sprintf("https://api.themoviedb.org/3/movie/%d?api_key=%s&language=tr-TR&append_to_response=alternative_titles,translations", tmdbID, config.DefaultTMDBAPIKey)
+	endpoint := fmt.Sprintf("https://api.themoviedb.org/3/movie/%d?api_key=%s&language=tr-TR&append_to_response=alternative_titles,translations", tmdbID, config.GetTMDAPIKey())
 	if err := FetchJSON(ctx, endpoint, nil, &data); err != nil {
 		return "", nil, err
 	}
@@ -222,7 +222,7 @@ func GetTMDBShowDetails(ctx context.Context, tmdbID int) (*TMDBShowDetails, erro
 	}
 	tmdbCacheMu.RUnlock()
 
-	u := fmt.Sprintf("https://api.themoviedb.org/3/tv/%d?api_key=%s&language=tr-TR&append_to_response=alternative_titles,translations", tmdbID, config.DefaultTMDBAPIKey)
+	u := fmt.Sprintf("https://api.themoviedb.org/3/tv/%d?api_key=%s&language=tr-TR&append_to_response=alternative_titles,translations", tmdbID, config.GetTMDAPIKey())
 	var data TMDBShowDetails
 	if err := FetchJSON(ctx, u, nil, &data); err != nil {
 		return nil, err
@@ -345,7 +345,7 @@ func GetTMDBSeasonEpisodes(ctx context.Context, tmdbID int, seasonNumber int) ([
 	}
 	tmdbCacheMu.RUnlock()
 
-	u := fmt.Sprintf("https://api.themoviedb.org/3/tv/%d/season/%d?api_key=%s&language=tr-TR", tmdbID, seasonNumber, config.DefaultTMDBAPIKey)
+	u := fmt.Sprintf("https://api.themoviedb.org/3/tv/%d/season/%d?api_key=%s&language=tr-TR", tmdbID, seasonNumber, config.GetTMDAPIKey())
 	var res struct {
 		Episodes []TMDBEpisode `json:"episodes"`
 	}
@@ -378,7 +378,7 @@ func SearchTMDBUnified(ctx context.Context, query string) ([]TMDBSearchResult, e
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		u := fmt.Sprintf("https://api.themoviedb.org/3/search/movie?api_key=%s&language=tr-TR&query=%s", config.DefaultTMDBAPIKey, url.QueryEscape(cleanQuery))
+		u := fmt.Sprintf("https://api.themoviedb.org/3/search/movie?api_key=%s&language=tr-TR&query=%s", config.GetTMDAPIKey(), url.QueryEscape(cleanQuery))
 		var res struct {
 			Results []struct {
 				ID           int     `json:"id"`
@@ -431,7 +431,7 @@ func SearchTMDBUnified(ctx context.Context, query string) ([]TMDBSearchResult, e
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		u := fmt.Sprintf("https://api.themoviedb.org/3/search/tv?api_key=%s&language=tr-TR&query=%s", config.DefaultTMDBAPIKey, url.QueryEscape(cleanQuery))
+		u := fmt.Sprintf("https://api.themoviedb.org/3/search/tv?api_key=%s&language=tr-TR&query=%s", config.GetTMDAPIKey(), url.QueryEscape(cleanQuery))
 		var res struct {
 			Results []struct {
 				ID            int      `json:"id"`

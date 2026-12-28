@@ -264,7 +264,7 @@ func (h *Handler) handleAuthRegister(w http.ResponseWriter, r *http.Request) {
 	sess, err := auth.DB().CreateSession(u.ID)
 	if err == nil {
 		http.SetCookie(w, &http.Cookie{
-			Name:     "anthology_session",
+			Name:     "atlas_session",
 			Value:    sess.Token,
 			Path:     "/",
 			HttpOnly: true,
@@ -303,7 +303,7 @@ func (h *Handler) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	sess, err := auth.DB().CreateSession(u.ID)
 	if err == nil {
 		http.SetCookie(w, &http.Cookie{
-			Name:     "anthology_session",
+			Name:     "atlas_session",
 			Value:    sess.Token,
 			Path:     "/",
 			HttpOnly: true,
@@ -322,11 +322,11 @@ func (h *Handler) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie("anthology_session"); err == nil && c.Value != "" {
+	if c, err := r.Cookie("atlas_session"); err == nil && c.Value != "" {
 		_ = auth.DB().DeleteSession(c.Value)
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     "anthology_session",
+		Name:     "atlas_session",
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
@@ -591,8 +591,8 @@ func (h *Handler) handleProviders(w http.ResponseWriter, r *http.Request) {
 			cat, cleanTitle, icon, domain = "Dizi", "TrDiziİzle", "tv", "trdiziizle.tv"
 		case "tvdiziler":
 			cat, cleanTitle, icon, domain = "Dizi", "TvDiziler", "tv", "tvdiziler.tv"
-		case "anthology_diziler":
-			cat, cleanTitle, icon, domain = "Dizi", "Anthology Dizi Arşivi", "folder", "github.com/falsisdev/anthology"
+		case "atlas_diziler":
+			cat, cleanTitle, icon, domain = "Dizi", "Atlas Dizi Arşivi", "folder", "github.com/falsisdev/anthology"
 
 		// Filmler
 		case "hdfilmcehennemi":
@@ -619,8 +619,8 @@ func (h *Handler) handleProviders(w http.ResponseWriter, r *http.Request) {
 			cat, cleanTitle, icon, domain = "Film", "Webteİzle", "film", "webteizle.info"
 		case "youtube_dizifilm":
 			cat, cleanTitle, icon, domain = "Film", "YouTube Dizi & Film", "play", "youtube.com"
-		case "anthology_m3u":
-			cat, cleanTitle, icon, domain = "Film", "Anthology M3U Arşivi", "folder", "github.com/falsisdev/anthology"
+		case "atlas_m3u":
+			cat, cleanTitle, icon, domain = "Film", "Atlas M3U Arşivi", "folder", "github.com/falsisdev/anthology"
 		default:
 			cat, cleanTitle, icon, domain = "Diğer", p.Name(), "bolt", ""
 		}
@@ -1214,7 +1214,7 @@ func (h *Handler) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 }
 
 // HandleLiveM3U dynamically generates an IPTV M3U8 playlist (/live.m3u & /live.m3u8)
-// backed by Anthology's Live TV catalog, Kool.ws pools, and Sports platform resolvers.
+// backed by Atlas's Live TV catalog, Kool.ws pools, and Sports platform resolvers.
 func (h *Handler) HandleLiveM3U(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "audio/x-mpegurl; charset=utf-8")
@@ -6082,7 +6082,7 @@ const material3HTML = `<!DOCTYPE html>
     let currentUser = null;
     let authRequired = false;
     let currentAuthMode = 'login';
-    let authToken = localStorage.getItem('anthology_token') || '';
+    let authToken = localStorage.getItem('atlas_token') || '';
     const ATLAS_ADMIN_TOKEN_KEY = 'atlas_admin_token_v1';
     let atlasAdminToken = localStorage.getItem(ATLAS_ADMIN_TOKEN_KEY) || '';
 
@@ -6373,7 +6373,7 @@ const material3HTML = `<!DOCTYPE html>
 
         if (data.token) {
           authToken = data.token;
-          localStorage.setItem('anthology_token', authToken);
+          localStorage.setItem('atlas_token', authToken);
         }
         currentUser = data.user;
         authRequired = false;
@@ -6393,7 +6393,7 @@ const material3HTML = `<!DOCTYPE html>
         await fetch('/api/auth/logout', { method: 'POST', headers: authHeaders() });
       } catch (e) {}
       authToken = '';
-      localStorage.removeItem('anthology_token');
+      localStorage.removeItem('atlas_token');
       currentUser = null;
       updateUserHeader();
       if (currentTab === 'settings') renderSettingsPage();
