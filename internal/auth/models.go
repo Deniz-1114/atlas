@@ -42,3 +42,15 @@ func UserFromContext(ctx context.Context) (*User, bool) {
 func WithUser(ctx context.Context, u *User) context.Context {
 	return context.WithValue(ctx, UserContextKey, u)
 }
+
+// WatchProgress represents a user's watch progress for a movie or episode.
+type WatchProgress struct {
+	UserID           int64     `json:"user_id"`
+	TMDBID           int       `json:"tmdb_id"`
+	MediaType        string    `json:"media_type"` // "movie", "series", "anime"
+	Season           int       `json:"season"`
+	Episode          int       `json:"episode"`
+	ProgressSeconds  int       `json:"progress_seconds"`
+	DurationSeconds  int       `json:"duration_seconds"`
+	LastWatchedAt    time.Time `json:"last_watched_at"`
+}

@@ -28,7 +28,7 @@ func (h *Handler) handleLibraryList(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(items)
 		return
 	}
-	items := config.Library().All()
+	items := h.lib().All()
 	_ = json.NewEncoder(w).Encode(items)
 }
 
@@ -68,12 +68,12 @@ func (h *Handler) handleLibraryAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := config.Library().Add(item); err != nil {
+	if err := h.lib().Add(item); err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
 		return
 	}
 
-	if saved, ok := config.Library().GetByTMDB(item.Type, item.TMDBID); ok {
+	if saved, ok := h.lib().GetByTMDB(item.Type, item.TMDBID); ok {
 		providers.PrewarmLibraryItemMetadata(r.Context(), &saved)
 		item = saved
 	}
@@ -109,7 +109,7 @@ func (h *Handler) handleLibraryRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := config.Library().Remove(body.ID); err != nil {
+	if err := h.lib().Remove(body.ID); err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
 		return
 	}
@@ -141,7 +141,7 @@ func (h *Handler) handleLibraryProvider(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if err := config.Library().UpdateProvider(body.ID, body.Provider); err != nil {
+	if err := h.lib().UpdateProvider(body.ID, body.Provider); err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
 		return
 	}

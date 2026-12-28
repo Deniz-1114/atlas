@@ -141,6 +141,20 @@ func (d *Database) migrate() error {
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);`,
 		`CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);`,
+		`CREATE TABLE IF NOT EXISTS user_watch_progress (
+			user_id INTEGER NOT NULL,
+			tmdb_id INTEGER NOT NULL,
+			media_type TEXT NOT NULL,
+			season INTEGER NOT NULL DEFAULT 1,
+			episode INTEGER NOT NULL DEFAULT 1,
+			progress_seconds INTEGER NOT NULL DEFAULT 0,
+			duration_seconds INTEGER NOT NULL DEFAULT 0,
+			last_watched_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (user_id, tmdb_id, media_type, season, episode),
+			FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_user_watch_progress_user ON user_watch_progress(user_id);`,
+		`CREATE INDEX IF NOT EXISTS idx_user_watch_progress_tmdb ON user_watch_progress(user_id, tmdb_id);`,
 	}
 
 	for _, q := range queries {
@@ -453,6 +467,75 @@ func (d *Database) UpdateUserPassword(userID int64, newPassword string) error {
 	}
 	_, err = d.db.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`,
 		string(hash), userID)
+	return err
+}
+
+// GetUserWatchProgress returns the watch progress for a specific item.
+func (d *Database) GetUserWatchProgress(userID int64, tmdbID int, mediaType string, season, episode int) (*WatchProgress, error) {
+	var wp WatchProgress
+	var lastWatched string
+	err := d.db.QueryRow(`
+		SELECT tmdb_id, media_type, season, episode, progress_seconds, duration_seconds, last_watched_at
+		FROM user_watch_progress
+		WHERE user_id = ? AND tmdb_id = ? AND media_type = ? AND season = ? AND episode = ?`,
+		userID, tmdbID, mediaType, season, episode).Scan(
+		&wp.TMDBID, &wp.MediaType, &wp.Season, &wp.Episode,
+		&wp.ProgressSeconds, &wp.DurationSeconds, &lastWatched)
+	if err != nil {
+		return nil, err
+	}
+	wp.UserID = userID
+	wp.LastWatchedAt, err = time.Parse(time.RFC3339, lastWatched)
+	if err != nil {
+		wp.LastWatchedAt = time.Now()
+	}
+	return &wp, nil
+}
+
+// GetUserWatchProgressList returns all watch progress items for a user, ordered by last watched.
+func (d *Database) GetUserWatchProgressList(userID int64) ([]WatchProgress, error) {
+	rows, err := d.db.Query(`
+		SELECT tmdb_id, media_type, season, episode, progress_seconds, duration_seconds, last_watched_at
+		FROM user_watch_progress
+		WHERE user_id = ?
+		ORDER BY last_watched_at DESC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []WatchProgress
+	for rows.Next() {
+		var wp WatchProgress
+		var lastWatched string
+		wp.UserID = userID
+		err := rows.Scan(
+			&wp.TMDBID, &wp.MediaType, &wp.Season, &wp.Episode,
+			&wp.ProgressSeconds, &wp.DurationSeconds, &lastWatched)
+		if err != nil {
+			return nil, err
+		}
+		wp.LastWatchedAt, err = time.Parse(time.RFC3339, lastWatched)
+		if err != nil {
+			wp.LastWatchedAt = time.Now()
+		}
+		out = append(out, wp)
+	}
+	return out, rows.Err()
+}
+
+// UpsertUserWatchProgress inserts or updates watch progress for an item.
+func (d *Database) UpsertUserWatchProgress(wp *WatchProgress) error {
+	_, err := d.db.Exec(`
+		INSERT INTO user_watch_progress
+			(user_id, tmdb_id, media_type, season, episode, progress_seconds, duration_seconds, last_watched_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(user_id, tmdb_id, media_type, season, episode) DO UPDATE SET
+			progress_seconds = excluded.progress_seconds,
+			duration_seconds = excluded.duration_seconds,
+			last_watched_at = excluded.last_watched_at`,
+		wp.UserID, wp.TMDBID, wp.MediaType, wp.Season, wp.Episode,
+		wp.ProgressSeconds, wp.DurationSeconds, wp.LastWatchedAt.Format(time.RFC3339))
 	return err
 }
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Deniz-1114/atlas/internal/auth"
 	"github.com/Deniz-1114/atlas/internal/config"
 	"github.com/Deniz-1114/atlas/internal/live"
 	"github.com/Deniz-1114/atlas/internal/stream"
@@ -26,6 +27,8 @@ type Handler struct {
 	resolver *stream.MultiResolver
 	liveMgr  *live.Manager
 	proxy    *stream.ProxyHandler
+	dbInst   *auth.Database
+	libInst  *config.LibraryManager
 	ytMu     sync.Mutex
 	ytStore  *youtube.Store
 	ytErr    error
@@ -41,12 +44,40 @@ func NewHandler(cfg *config.Config, cache *vfs.MemoryCache, resolver *stream.Mul
 	}
 }
 
+// SetDB sets an optional auth.Database for dependency injection. If not set,
+// auth.DB() singleton is used.
+func (h *Handler) SetDB(db *auth.Database) {
+	h.dbInst = db
+}
+
+// SetLibrary sets an optional config.LibraryManager for dependency injection.
+// If not set, config.Library() singleton is used.
+func (h *Handler) SetLibrary(lib *config.LibraryManager) {
+	h.libInst = lib
+}
+
 // SetLiveServices wires the Live TV manager and shared stream proxy handler into the Web UI handler.
 func (h *Handler) SetLiveServices(mgr *live.Manager, proxy *stream.ProxyHandler) {
 	h.liveMgr = mgr
 	if proxy != nil {
 		h.proxy = proxy
 	}
+}
+
+// db returns the injected database or the singleton.
+func (h *Handler) db() *auth.Database {
+	if h.dbInst != nil {
+		return h.dbInst
+	}
+	return auth.DB()
+}
+
+// lib returns the injected library manager or the singleton.
+func (h *Handler) lib() *config.LibraryManager {
+	if h.libInst != nil {
+		return h.libInst
+	}
+	return config.Library()
 }
 
 func (h *Handler) getLiveManager() *live.Manager {
@@ -133,6 +164,10 @@ func (h *Handler) HandleAPI(w http.ResponseWriter, r *http.Request) {
 		h.handleLibraryExport(w, r)
 	case path == "/library/import" && r.Method == http.MethodPost:
 		h.handleLibraryImport(w, r)
+	case path == "/library/watch-progress" && r.Method == http.MethodGet:
+		h.handleWatchProgressList(w, r)
+	case path == "/library/watch-progress" && r.Method == http.MethodPost:
+		h.handleWatchProgressUpsert(w, r)
 	case path == "/movieofthenight/services" && r.Method == http.MethodGet:
 		h.handleMovieOfTheNightServices(w, r)
 	case path == "/movieofthenight/movies" && r.Method == http.MethodGet:

@@ -25,12 +25,12 @@ func (h *Handler) handleAuthRegister(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"geçersiz veri"}`, http.StatusBadRequest)
 		return
 	}
-	u, err := auth.DB().Register(body.Username, body.Password)
+	u, err := h.db().Register(body.Username, body.Password)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusBadRequest)
 		return
 	}
-	sess, err := auth.DB().CreateSession(u.ID)
+	sess, err := h.db().CreateSession(u.ID)
 	if err == nil {
 		http.SetCookie(w, &http.Cookie{
 			Name:     "atlas_session",
@@ -64,12 +64,12 @@ func (h *Handler) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"geçersiz veri"}`, http.StatusBadRequest)
 		return
 	}
-	u, err := auth.DB().Authenticate(body.Username, body.Password)
+	u, err := h.db().Authenticate(body.Username, body.Password)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusUnauthorized)
 		return
 	}
-	sess, err := auth.DB().CreateSession(u.ID)
+	sess, err := h.db().CreateSession(u.ID)
 	if err == nil {
 		http.SetCookie(w, &http.Cookie{
 			Name:     "atlas_session",
@@ -92,7 +92,7 @@ func (h *Handler) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie("atlas_session"); err == nil && c.Value != "" {
-		_ = auth.DB().DeleteSession(c.Value)
+		_ = h.db().DeleteSession(c.Value)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     "atlas_session",

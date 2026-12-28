@@ -245,7 +245,7 @@ func (h *Handler) HandlePlaylistM3U(w http.ResponseWriter, r *http.Request) {
 			items = []config.LibraryItem{}
 		}
 	} else {
-		items = config.Library().All()
+		items = h.lib().All()
 	}
 
 	var sb strings.Builder

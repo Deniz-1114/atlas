@@ -19,7 +19,7 @@ import (
 )
 
 func (h *Handler) handleStatus(w http.ResponseWriter, r *http.Request) {
-	libCount := len(config.Library().All())
+	libCount := len(h.lib().All())
 	var curUser *auth.User
 	if h.cfg.MultiUser {
 		curUser = auth.ExtractWebUser(r)
@@ -187,7 +187,7 @@ func (h *Handler) handleProfileUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Verify current password
-	if _, err := auth.DB().Authenticate(u.Username, body.CurrentPassword); err != nil {
+	if _, err := h.db().Authenticate(u.Username, body.CurrentPassword); err != nil {
 		http.Error(w, `{"error":"mevcut şifre hatalı"}`, http.StatusUnauthorized)
 		return
 	}
@@ -240,7 +240,7 @@ func (h *Handler) handleLibraryExport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		items = config.Library().All()
+		items = h.lib().All()
 	}
 	if items == nil {
 		items = []config.LibraryItem{}
@@ -287,7 +287,7 @@ func (h *Handler) handleLibraryImport(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 		} else {
-			if err := config.Library().Add(item); err != nil {
+			if err := h.lib().Add(item); err != nil {
 				skipped++
 				continue
 			}
@@ -299,4 +299,81 @@ func (h *Handler) handleLibraryImport(w http.ResponseWriter, r *http.Request) {
 		"imported": imported,
 		"skipped":  skipped,
 	})
+}
+
+// handleWatchProgressList returns the current user's watch progress list.
+// GET /api/library/watch-progress
+func (h *Handler) handleWatchProgressList(w http.ResponseWriter, r *http.Request) {
+	if !h.cfg.MultiUser {
+		http.Error(w, `{"error":"çok kullanıcılı mod aktif değil"}`, http.StatusBadRequest)
+		return
+	}
+	u := auth.ExtractWebUser(r)
+	if u == nil {
+		http.Error(w, `{"error":"unauthorized","login_required":true}`, http.StatusUnauthorized)
+		return
+	}
+	items, err := auth.DB().GetUserWatchProgressList(u.ID)
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	if items == nil {
+		items = []auth.WatchProgress{}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"status": "ok",
+		"items":  items,
+	})
+}
+
+// handleWatchProgressUpsert inserts or updates watch progress for an item.
+// POST /api/library/watch-progress with { tmdb_id, media_type, season, episode, progress_seconds, duration_seconds }
+func (h *Handler) handleWatchProgressUpsert(w http.ResponseWriter, r *http.Request) {
+	if !h.cfg.MultiUser {
+		http.Error(w, `{"error":"çok kullanıcılı mod aktif değil"}`, http.StatusBadRequest)
+		return
+	}
+	u := auth.ExtractWebUser(r)
+	if u == nil {
+		http.Error(w, `{"error":"unauthorized","login_required":true}`, http.StatusUnauthorized)
+		return
+	}
+	var body struct {
+		TMDBID          int    `json:"tmdb_id"`
+		MediaType       string `json:"media_type"`
+		Season          int    `json:"season"`
+		Episode         int    `json:"episode"`
+		ProgressSeconds int    `json:"progress_seconds"`
+		DurationSeconds int    `json:"duration_seconds"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, `{"error":"invalid json body"}`, http.StatusBadRequest)
+		return
+	}
+	if body.TMDBID <= 0 || body.MediaType == "" {
+		http.Error(w, `{"error":"missing tmdb_id or media_type"}`, http.StatusBadRequest)
+		return
+	}
+	if body.Season <= 0 {
+		body.Season = 1
+	}
+	if body.Episode <= 0 {
+		body.Episode = 1
+	}
+	wp := &auth.WatchProgress{
+		UserID:           u.ID,
+		TMDBID:           body.TMDBID,
+		MediaType:        body.MediaType,
+		Season:           body.Season,
+		Episode:          body.Episode,
+		ProgressSeconds:  body.ProgressSeconds,
+		DurationSeconds:  body.DurationSeconds,
+		LastWatchedAt:    time.Now(),
+	}
+	if err := auth.DB().UpsertUserWatchProgress(wp); err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
 }

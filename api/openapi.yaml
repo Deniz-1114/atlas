@@ -1,0 +1,1380 @@
+openapi: 3.0.3
+info:
+  title: Atlas Server API
+  version: 0.1.34
+  description: |
+    Atlas is a self-hosted media server that aggregates Turkish and international
+    streaming content (movies, series, anime, live TV, local media, internet radio)
+    and exposes it via WebDAV (.strm files), a Stremio addon, an Xtream Codes-compatible
+    API, and a modern web UI.
+
+    This document describes the JSON API endpoints served at `/api/*`.
+servers:
+  - url: http://localhost:8085
+    description: Local development server
+  - url: http://{host}:8085
+    variables:
+      host:
+        default: 127.0.0.1
+        description: Server host address
+tags:
+  - name: auth
+    description: Authentication and user account management
+  - name: library
+    description: Personal media library (movies, series, anime)
+  - name: providers
+    description: Media provider catalog and health
+  - name: live
+    description: Live TV channels, EPG, and extra sources
+  - name: media
+    description: Local media files and internet radio
+  - name: system
+    description: Server status, backup, and UI preferences
+  - name: tmdb
+    description: TMDB metadata lookups
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+
+paths:
+  # ── Authentication ──────────────────────────────────────────────
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: Register a new user account
+      description: Creates a new user with bcrypt-hashed password. Only available in multi-user mode when registration is enabled.
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  minLength: 3
+                  maxLength: 30
+                  pattern: '^[a-zA-Z0-9_]+$'
+                  example: deniz123
+                password:
+                  type: string
+                  minLength: 4
+                  example: mypassword
+      responses:
+        '200':
+          description: Registration successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                        example: 1
+                      username:
+                        type: string
+                        example: deniz123
+                  token:
+                    type: string
+                    description: Session token (also set as `atlas_session` cookie)
+        '400':
+          description: Invalid input or multi-user mode disabled
+        '403':
+          description: Registration disabled
+
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: Log in and create a session
+      description: Authenticates with username/password and returns a session token. Only available in multi-user mode.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  example: deniz123
+                password:
+                  type: string
+                  example: mypassword
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      username:
+                        type: string
+                  token:
+                    type: string
+        '400':
+          description: Invalid input
+        '401':
+          description: Invalid credentials
+
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: Log out and invalidate the current session
+      description: Deletes the session cookie and invalidates the server-side session.
+      operationId: logout
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  /api/auth/me:
+    get:
+      tags: [auth]
+      summary: Get the current authenticated user
+      description: Returns the user profile for the current session. In single-user mode, returns a local pseudo-user.
+      operationId: getMe
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  multi_user:
+                    type: boolean
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      username:
+                        type: string
+                  login_required:
+                    type: boolean
+
+    put:
+      tags: [auth]
+      summary: Update the current user's password
+      description: Changes the password for the authenticated user after verifying the current password.
+      operationId: updateProfile
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password:
+                  type: string
+                  example: oldpassword
+                new_password:
+                  type: string
+                  minLength: 4
+                  example: newpassword
+      responses:
+        '200':
+          description: Password updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  message:
+                    type: string
+                    example: şifre güncellendi
+        '401':
+          description: Invalid current password or not authenticated
+
+  # ── Library ─────────────────────────────────────────────────────
+  /api/library:
+    get:
+      tags: [library]
+      summary: List all library items
+      description: Returns the user's saved movies, series, and anime. In multi-user mode, returns only the current user's items.
+      operationId: listLibrary
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Library items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LibraryItem'
+
+    post:
+      tags: [library]
+      summary: Add an item to the library
+      description: Adds or updates a movie, series, or anime in the user's library.
+      operationId: addLibraryItem
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LibraryItemInput'
+      responses:
+        '200':
+          description: Item added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  item:
+                    $ref: '#/components/schemas/LibraryItem'
+
+    delete:
+      tags: [library]
+      summary: Remove an item from the library
+      description: Removes a library item by ID. Can be sent as JSON body `{"id": "..."}` or query parameter `?id=...`.
+      operationId: removeLibraryItem
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: id
+          schema:
+            type: string
+          description: Library item ID (e.g. "movie:550")
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+      responses:
+        '200':
+          description: Item removed
+
+  /api/library/provider:
+    post:
+      tags: [library]
+      summary: Set the preferred stream provider for a library item
+      description: Sets the preferred provider (e.g. "auto", "hdfilmcehennemi") for a library item.
+      operationId: setLibraryProvider
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, provider]
+              properties:
+                id:
+                  type: string
+                  example: movie:550
+                provider:
+                  type: string
+                  example: hdfilmcehennemi
+      responses:
+        '200':
+          description: Provider updated
+
+  /api/library/export:
+    get:
+      tags: [library]
+      summary: Export the library as JSON
+      description: Exports all library items (or the current user's items in multi-user mode) as a downloadable JSON file.
+      operationId: exportLibrary
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: download
+          schema:
+            type: string
+          description: Set to "1" to trigger a file download
+      responses:
+        '200':
+          description: Library export JSON
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  exported_at:
+                    type: string
+                    format: date-time
+                  version:
+                    type: string
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LibraryItem'
+
+  /api/library/import:
+    post:
+      tags: [library]
+      summary: Import a library from JSON
+      description: Imports library items previously exported via `/api/library/export`.
+      operationId: importLibrary
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/LibraryItem'
+      responses:
+        '200':
+          description: Import result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  imported:
+                    type: integer
+                  skipped:
+                    type: integer
+
+  /api/library/watch-progress:
+    get:
+      tags: [library]
+      summary: List the current user's watch progress
+      description: Returns watch progress for all items the user has watched, ordered by last watched.
+      operationId: listWatchProgress
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Watch progress list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WatchProgress'
+
+    post:
+      tags: [library]
+      summary: Record or update watch progress
+      description: Records or updates the watch progress for a movie or episode.
+      operationId: upsertWatchProgress
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tmdb_id, media_type]
+              properties:
+                tmdb_id:
+                  type: integer
+                  example: 550
+                media_type:
+                  type: string
+                  enum: [movie, series, anime]
+                  example: movie
+                season:
+                  type: integer
+                  example: 1
+                episode:
+                  type: integer
+                  example: 1
+                progress_seconds:
+                  type: integer
+                  example: 1200
+                duration_seconds:
+                  type: integer
+                  example: 2400
+      responses:
+        '200':
+          description: Progress recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+
+  # ── Providers ───────────────────────────────────────────────────
+  /api/providers:
+    get:
+      tags: [providers]
+      summary: List all registered media providers
+      description: Returns all registered streaming providers with their categories, icons, and domains.
+      operationId: listProviders
+      responses:
+        '200':
+          description: Provider list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProviderInfo'
+
+  /api/providers/health:
+    get:
+      tags: [providers]
+      summary: Check health of all providers
+      description: Probes each provider's catalog endpoint to determine if it is reachable. Returns per-provider OK/error status.
+      operationId: providersHealth
+      responses:
+        '200':
+          description: Provider health status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  providers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProviderHealth'
+
+  # ── Live TV ─────────────────────────────────────────────────────
+  /api/live/channels:
+    get:
+      tags: [live]
+      summary: List live TV channels
+      description: Returns all live TV channels grouped by category, with hidden/favorite status applied.
+      operationId: listLiveChannels
+      parameters:
+        - in: query
+          name: include_hidden
+          schema:
+            type: string
+          description: Set to "1" or "true" to include hidden channels
+      responses:
+        '200':
+          description: Live channels
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  total:
+                    type: integer
+                  total_raw:
+                    type: integer
+                  hidden_count:
+                    type: integer
+                  favorite_count:
+                    type: integer
+                  renamed_count:
+                    type: integer
+                  groups:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        count:
+                          type: integer
+                  channels:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LiveChannel'
+
+  /api/live/sources:
+    get:
+      tags: [live]
+      summary: Get stream sources for a live channel
+      description: Returns available stream sources for a channel, including backup mirrors.
+      operationId: listLiveSources
+      parameters:
+        - in: query
+          name: id
+          schema:
+            type: string
+          required: true
+          description: Channel ID (e.g. "tv:bgtv_bbc1")
+      responses:
+        '200':
+          description: Channel sources
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  channel:
+                    $ref: '#/components/schemas/LiveChannel'
+                  sources:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LiveSource'
+
+  /api/live/extra-sources:
+    get:
+      tags: [live]
+      summary: Get extra live TV source configuration
+      description: Returns the configured extra M3U sources, EPG URLs, and catalog stats.
+      operationId: getExtraSources
+      responses:
+        '200':
+          description: Extra sources config
+          content:
+            application/json:
+              schema:
+                type: object
+
+    post:
+      tags: [live]
+      summary: Update extra live TV source configuration
+      description: Replaces the entire extra sources configuration (M3U URLs, EPG URLs).
+      operationId: updateExtraSources
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Configuration updated
+
+  /api/live/extra-sources/upload:
+    post:
+      tags: [live]
+      summary: Upload a custom M3U source
+      description: Uploads a custom M3U playlist as an extra live TV source.
+      operationId: uploadExtraSource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                content:
+                  type: string
+      responses:
+        '200':
+          description: Source uploaded
+
+  /api/live/extra-sources/{id}:
+    delete:
+      tags: [live]
+      summary: Delete a custom extra source
+      description: Removes a custom M3U source by its ID.
+      operationId: deleteExtraSource
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: Source deleted
+
+  /api/live/reload:
+    post:
+      tags: [live]
+      summary: Reload all live TV channels
+      description: Forces a re-fetch of all live TV channels from configured sources.
+      operationId: reloadLiveChannels
+      responses:
+        '200':
+          description: Channels reloaded
+
+  /api/live/health:
+    get:
+      tags: [live]
+      summary: Get stream health status
+      description: Returns the health snapshot for all live TV streams.
+      operationId: getLiveHealth
+      responses:
+        '200':
+          description: Health snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/live/health/check:
+    post:
+      tags: [live]
+      summary: Run a stream health check
+      description: Probes all live TV stream URLs and updates their health status.
+      operationId: runHealthCheck
+      parameters:
+        - in: query
+          name: force
+          schema:
+            type: string
+          description: Set to "1" or "true" to force re-check even if recently checked
+      responses:
+        '200':
+          description: Health check results
+
+  /api/live/epg:
+    get:
+      tags: [live]
+      summary: Get the XMLTV EPG guide
+      description: Returns the current electronic program guide data for live TV channels.
+      operationId: getEPG
+      responses:
+        '200':
+          description: EPG data
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/live/epg/status:
+    get:
+      tags: [live]
+      summary: Get EPG status
+      description: Returns the current EPG refresh status and available regions.
+      operationId: getEPGStatus
+      responses:
+        '200':
+          description: EPG status
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/live/epg/refresh:
+    post:
+      tags: [live]
+      summary: Refresh the EPG guide
+      description: Forces a refresh of the electronic program guide data.
+      operationId: refreshEPG
+      responses:
+        '200':
+          description: EPG refreshed
+
+  /api/live/scheduler:
+    get:
+      tags: [live]
+      summary: Get live TV scheduler status
+      description: Returns the status of the background channel auto-refresh scheduler.
+      operationId: getSchedulerStatus
+      responses:
+        '200':
+          description: Scheduler status
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/live/prefs:
+    get:
+      tags: [live]
+      summary: List live TV channel preferences
+      description: Returns user preferences for live TV channels (hidden, favorite, renamed).
+      operationId: listLivePrefs
+      responses:
+        '200':
+          description: Channel preferences
+          content:
+            application/json:
+              schema:
+                type: object
+
+    post:
+      tags: [live]
+      summary: Bulk update channel preferences
+      description: Performs a bulk action on channel preferences (hide_geo, hide_dead, unhide_all, reset_all).
+      operationId: bulkUpdateLivePrefs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum: [hide_geo, hide_dead, unhide_all, reset_all]
+      responses:
+        '200':
+          description: Preferences updated
+
+  /api/live/prefs/{id}:
+    put:
+      tags: [live]
+      summary: Update a single channel preference
+      description: Updates the preference (hidden, favorite, renamed) for a specific channel.
+      operationId: updateLivePref
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelPref'
+      responses:
+        '200':
+          description: Preference updated
+
+    delete:
+      tags: [live]
+      summary: Delete a channel preference
+      description: Removes the saved preference for a specific channel.
+      operationId: deleteLivePref
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: Preference deleted
+
+  # ── Media ───────────────────────────────────────────────────────
+  /api/media:
+    get:
+      tags: [media]
+      summary: List local media items
+      description: Returns local video/audio files available for streaming.
+      operationId: listMedia
+      responses:
+        '200':
+          description: Local media items
+          content:
+            application/json:
+              schema:
+                type: object
+
+    post:
+      tags: [media]
+      summary: Upload a local media file
+      description: Uploads a video or audio file to the local media library.
+      operationId: uploadMedia
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Media uploaded
+
+    delete:
+      tags: [media]
+      summary: Delete a local media file
+      description: Deletes a local media file by ID.
+      operationId: deleteMedia
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: Media deleted
+
+  # ── Radio ───────────────────────────────────────────────────────
+  /api/radio:
+    get:
+      tags: [media]
+      summary: List internet radio stations
+      description: Returns internet radio stations from RadioBrowser.
+      operationId: listRadioStations
+      responses:
+        '200':
+          description: Radio stations
+          content:
+            application/json:
+              schema:
+                type: object
+
+    post:
+      tags: [media]
+      summary: Add a custom radio station
+      description: Adds a custom internet radio station to the user's list.
+      operationId: addRadioStation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Station added
+
+  # ── System ──────────────────────────────────────────────────────
+  /api/status:
+    get:
+      tags: [system]
+      summary: Get server status
+      description: Returns server version, provider count, library count, live channel count, and LAN addresses.
+      operationId: getStatus
+      responses:
+        '200':
+          description: Server status
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/backup:
+    get:
+      tags: [system]
+      summary: Export server backup
+      description: Exports a backup bundle containing playlists, channel overrides, library metadata, and EPG data.
+      operationId: exportBackup
+      parameters:
+        - in: query
+          name: download
+          schema:
+            type: string
+          description: Set to "1" to trigger a file download
+      responses:
+        '200':
+          description: Backup bundle JSON
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/backup/restore:
+    post:
+      tags: [system]
+      summary: Restore server backup
+      description: Restores a previously exported backup bundle.
+      operationId: restoreBackup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Backup restored
+
+  /api/ui-prefs:
+    get:
+      tags: [system]
+      summary: Get UI preferences
+      description: Returns the current UI theme, palette, and language preferences.
+      operationId: getUIPrefs
+      responses:
+        '200':
+          description: UI preferences
+          content:
+            application/json:
+              schema:
+                type: object
+
+    put:
+      tags: [system]
+      summary: Update UI preferences
+      description: Updates the UI theme, palette, and language preferences.
+      operationId: updateUIPrefs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UIPrefs'
+      responses:
+        '200':
+          description: Preferences updated
+
+  # ── TMDB ────────────────────────────────────────────────────────
+  /api/tmdb/home:
+    get:
+      tags: [tmdb]
+      summary: Get TMDB home page items
+      description: Returns trending/popular movies and TV series from TMDB.
+      operationId: getTMDBHome
+      responses:
+        '200':
+          description: TMDB home items
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/tmdb/details:
+    get:
+      tags: [tmdb]
+      summary: Get TMDB details for a movie or TV show
+      description: Returns detailed metadata including seasons and episodes from TMDB.
+      operationId: getTMDbDetails
+      parameters:
+        - in: query
+          name: id
+          schema:
+            type: string
+          required: true
+          description: TMDB ID (numeric or IMDb tt-prefixed)
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [movie, series]
+            default: movie
+          description: Media type
+      responses:
+        '200':
+          description: TMDB details
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/tmdb/season:
+    get:
+      tags: [tmdb]
+      summary: Get TMDB season details
+      description: Returns season and episode information for a TV show.
+      operationId: getTMDbSeason
+      parameters:
+        - in: query
+          name: id
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: season
+          schema:
+            type: integer
+            required: true
+      responses:
+        '200':
+          description: Season details
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/tmdb/discover:
+    get:
+      tags: [tmdb]
+      summary: Discover TMDB content
+      description: Discovers movies or TV shows from TMDB with filters.
+      operationId: discoverTMDb
+      parameters:
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [movie, series]
+        - in: query
+          name: genre
+          schema:
+            type: integer
+        - in: query
+          name: page
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Discovery results
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /api/tmdb/person:
+    get:
+      tags: [tmdb]
+      summary: Get TMDB person details
+      description: Returns cast/crew details for a person from TMDB.
+      operationId: getTMDbPerson
+      parameters:
+        - in: query
+          name: id
+          schema:
+            type: string
+          required: true
+      responses:
+        '200':
+          description: Person details
+          content:
+            application/json:
+              schema:
+                type: object
+
+  # ── Search & Discovery ──────────────────────────────────────────
+  /api/search:
+    get:
+      tags: [library]
+      summary: Search TMDB for movies and TV shows
+      description: Searches TMDB for movies and TV series matching a query.
+      operationId: searchTMDB
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+          required: true
+          description: Search query
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TMDBSearchResult'
+
+  /api/sources:
+    get:
+      tags: [library]
+      summary: Discover stream sources for a title
+      description: Discovers working stream sources across all providers for a specific title and episode.
+      operationId: discoverSources
+      parameters:
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [movie, series, anime]
+          required: true
+        - in: query
+          name: tmdb_id
+          schema:
+            type: integer
+          required: true
+        - in: query
+          name: title
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: original_title
+          schema:
+            type: string
+        - in: query
+          name: year
+          schema:
+            type: string
+        - in: query
+          name: season
+          schema:
+            type: integer
+        - in: query
+          name: episode
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Discovered sources
+          content:
+            application/json:
+              schema:
+                type: object
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+      description: Session token obtained from `/api/auth/login`
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: atlas_session
+      description: Session cookie set by `/api/auth/login`
+
+  schemas:
+    LibraryItem:
+      type: object
+      properties:
+        id:
+          type: string
+          example: movie:550
+        tmdb_id:
+          type: integer
+          example: 550
+        title:
+          type: string
+          example: Fight Club
+        original_title:
+          type: string
+          example: Fight Club
+        english_title:
+          type: string
+        alt_titles:
+          type: array
+          items:
+            type: string
+        year:
+          type: string
+          example: "1999"
+        type:
+          type: string
+          enum: [movie, series, anime]
+          example: movie
+        poster_url:
+          type: string
+        backdrop_url:
+          type: string
+        overview:
+          type: string
+        selected_provider:
+          type: string
+          example: auto
+        working_providers:
+          type: array
+          items:
+            type: string
+        seasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/LibrarySeason'
+        added_at:
+          type: string
+          format: date-time
+
+    LibraryItemInput:
+      type: object
+      required: [title, tmdb_id]
+      properties:
+        id:
+          type: string
+        tmdb_id:
+          type: integer
+        title:
+          type: string
+        original_title:
+          type: string
+        year:
+          type: string
+        type:
+          type: string
+          enum: [movie, series, anime]
+          default: movie
+        poster_url:
+          type: string
+        backdrop_url:
+          type: string
+        overview:
+          type: string
+        selected_provider:
+          type: string
+
+    LibrarySeason:
+      type: object
+      properties:
+        season_number:
+          type: integer
+        episode_count:
+          type: integer
+
+    WatchProgress:
+      type: object
+      properties:
+        user_id:
+          type: integer
+          example: 1
+        tmdb_id:
+          type: integer
+          example: 550
+        media_type:
+          type: string
+          enum: [movie, series, anime]
+          example: movie
+        season:
+          type: integer
+          example: 1
+        episode:
+          type: integer
+          example: 1
+        progress_seconds:
+          type: integer
+          example: 1200
+        duration_seconds:
+          type: integer
+          example: 2400
+        last_watched_at:
+          type: string
+          format: date-time
+
+    ProviderInfo:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+        icon:
+          type: string
+        domain:
+          type: string
+
+    ProviderHealth:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        ok:
+          type: boolean
+        error:
+          type: string
+
+    LiveChannel:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        clean_group:
+          type: string
+        custom_name:
+          type: string
+        custom_group:
+          type: string
+        logo:
+          type: string
+        favorite:
+          type: boolean
+
+    LiveSource:
+      type: object
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+        label:
+          type: string
+        pinned:
+          type: boolean
+
+    ChannelPref:
+      type: object
+      properties:
+        hidden:
+          type: boolean
+        favorite:
+          type: boolean
+        renamed:
+          type: string
+
+    TMDBSearchResult:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        year:
+          type: string
+        type:
+          type: string
+        poster_url:
+          type: string
+        description:
+          type: string
+
+    UIPrefs:
+      type: object
+      properties:
+        theme:
+          type: string
+          enum: [light, dark]
+          example: dark
+        palette:
+          type: string
+        lang:
+          type: string
+          enum: [tr, en]
+          example: tr
