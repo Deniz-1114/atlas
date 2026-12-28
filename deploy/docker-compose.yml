@@ -1,0 +1,26 @@
+services:
+  atlas:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: atlas
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    environment:
+      - PORT=8085
+      - ATLAS_DATA_DIR=/data
+      - XTREAM_USERNAME=atlas
+      - XTREAM_PASSWORD=atlas
+    volumes:
+      - atlas-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8085/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  atlas-data:
+    driver: local
