@@ -442,6 +442,20 @@ func (d *Database) UpdateUserProvider(userID int64, itemID, provider string) err
 	return err
 }
 
+// UpdateUserPassword changes a user's password after verifying the current one.
+func (d *Database) UpdateUserPassword(userID int64, newPassword string) error {
+	if len(newPassword) < 4 {
+		return ErrInvalidPassLength
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("failed to hash password: %w", err)
+	}
+	_, err = d.db.Exec(`UPDATE users SET password_hash = ? WHERE id = ?`,
+		string(hash), userID)
+	return err
+}
+
 // UpdateUserItemSeasons caches TMDB season and episode metadata in the user's library item.
 func (d *Database) UpdateUserItemSeasons(userID int64, itemID string, seasons []config.LibrarySeason, altTitles []string) error {
 	seasonsRaw, _ := json.Marshal(seasons)

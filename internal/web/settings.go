@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -158,5 +159,144 @@ func (h *Handler) handleBackupRestore(w http.ResponseWriter, r *http.Request) {
 		"presets":   live.BuiltinExtraSources(),
 		"scheduler": live.GetSchedulerStatus(),
 		"prefs":     live.GetChannelPrefsSummary(),
+	})
+}
+
+// handleProfileUpdate updates the current user's profile (password change).
+// PUT /api/auth/me with { "current_password": "...", "new_password": "..." }
+func (h *Handler) handleProfileUpdate(w http.ResponseWriter, r *http.Request) {
+	if !h.cfg.MultiUser {
+		http.Error(w, `{"error":"çok kullanıcılı mod aktif değil"}`, http.StatusBadRequest)
+		return
+	}
+	u := auth.ExtractWebUser(r)
+	if u == nil {
+		http.Error(w, `{"error":"unauthorized","login_required":true}`, http.StatusUnauthorized)
+		return
+	}
+	var body struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, `{"error":"invalid json body"}`, http.StatusBadRequest)
+		return
+	}
+	if body.NewPassword == "" || len(body.NewPassword) < 4 {
+		http.Error(w, `{"error":"yeni şifre en az 4 karakter olmalıdır"}`, http.StatusBadRequest)
+		return
+	}
+	// Verify current password
+	if _, err := auth.DB().Authenticate(u.Username, body.CurrentPassword); err != nil {
+		http.Error(w, `{"error":"mevcut şifre hatalı"}`, http.StatusUnauthorized)
+		return
+	}
+	if err := auth.DB().UpdateUserPassword(u.ID, body.NewPassword); err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "message": "şifre güncellendi"})
+}
+
+// handleProvidersHealth returns per-provider health status.
+// GET /api/providers/health
+func (h *Handler) handleProvidersHealth(w http.ResponseWriter, r *http.Request) {
+	all := providers.All()
+	type ProvHealth struct {
+		ID    string `json:"id"`
+		Name  string `json:"name"`
+		OK    bool   `json:"ok"`
+		Error string `json:"error,omitempty"`
+	}
+	var list []ProvHealth
+	for _, p := range all {
+		entry := ProvHealth{ID: p.ID(), Name: p.Name(), OK: true}
+		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+		_, err := p.GetCatalog(ctx, 1)
+		cancel()
+		if err != nil {
+			entry.OK = false
+			entry.Error = err.Error()
+		}
+		list = append(list, entry)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok", "providers": list})
+}
+
+// handleLibraryExport exports the current user's library as JSON.
+// GET /api/library/export
+func (h *Handler) handleLibraryExport(w http.ResponseWriter, r *http.Request) {
+	var items []config.LibraryItem
+	if h.cfg.MultiUser {
+		u := auth.ExtractWebUser(r)
+		if u == nil {
+			http.Error(w, `{"error":"unauthorized","login_required":true}`, http.StatusUnauthorized)
+			return
+		}
+		var err error
+		items, err = auth.DB().GetUserLibrary(u.ID)
+		if err != nil {
+			http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+			return
+		}
+	} else {
+		items = config.Library().All()
+	}
+	if items == nil {
+		items = []config.LibraryItem{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", `attachment; filename="atlas-library-export.json"`)
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(map[string]any{
+		"exported_at": time.Now().UTC().Format(time.RFC3339),
+		"version":     config.AppVersion,
+		"items":       items,
+	})
+}
+
+// handleLibraryImport imports a library from JSON.
+// POST /api/library/import with { "items": [...] }
+func (h *Handler) handleLibraryImport(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 8*1024*1024)
+	var body struct {
+		Items []config.LibraryItem `json:"items"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, `{"error":"invalid json body"}`, http.StatusBadRequest)
+		return
+	}
+	var imported, skipped int
+	for _, item := range body.Items {
+		if item.Title == "" || item.TMDBID <= 0 {
+			skipped++
+			continue
+		}
+		if item.Type == "" {
+			item.Type = "movie"
+		}
+		if h.cfg.MultiUser {
+			u := auth.ExtractWebUser(r)
+			if u == nil {
+				http.Error(w, `{"error":"unauthorized","login_required":true}`, http.StatusUnauthorized)
+				return
+			}
+			if err := auth.DB().AddUserLibraryItem(u.ID, item); err != nil {
+				skipped++
+				continue
+			}
+		} else {
+			if err := config.Library().Add(item); err != nil {
+				skipped++
+				continue
+			}
+		}
+		imported++
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"status":  "ok",
+		"imported": imported,
+		"skipped":  skipped,
 	})
 }

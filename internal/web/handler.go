@@ -111,6 +111,8 @@ func (h *Handler) HandleAPI(w http.ResponseWriter, r *http.Request) {
 		h.handleAuthLogout(w, r)
 	case path == "/auth/me" && r.Method == http.MethodGet:
 		h.handleAuthMe(w, r)
+	case path == "/auth/me" && r.Method == http.MethodPut:
+		h.handleProfileUpdate(w, r)
 	case path == "/search":
 		h.handleSearch(w, r)
 	case path == "/sources":
@@ -125,6 +127,12 @@ func (h *Handler) HandleAPI(w http.ResponseWriter, r *http.Request) {
 		h.handleLibraryProvider(w, r)
 	case path == "/providers":
 		h.handleProviders(w, r)
+	case path == "/providers/health" && r.Method == http.MethodGet:
+		h.handleProvidersHealth(w, r)
+	case path == "/library/export" && r.Method == http.MethodGet:
+		h.handleLibraryExport(w, r)
+	case path == "/library/import" && r.Method == http.MethodPost:
+		h.handleLibraryImport(w, r)
 	case path == "/movieofthenight/services" && r.Method == http.MethodGet:
 		h.handleMovieOfTheNightServices(w, r)
 	case path == "/movieofthenight/movies" && r.Method == http.MethodGet:

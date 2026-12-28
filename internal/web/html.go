@@ -3050,6 +3050,77 @@ const material3HTML = `<!DOCTYPE html>
       .m3-media-card:hover .m3-poster-img { transform: none; }
     }
 
+    /* ── Toast notifications ── */
+    .atlas-toast-container {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 5000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .atlas-toast {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      min-width: 240px;
+      max-width: 420px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.25);
+      animation: atlasToastIn 180ms ease-out, atlasToastOut 180ms ease-in 2.8s forwards;
+    }
+    .atlas-toast.ok { background: #2e7d32; }
+    .atlas-toast.warn { background: #f9a825; color: #000; }
+    .atlas-toast.error { background: #c62828; }
+    .atlas-toast .atlas-toast-icon { width: 20px; height: 20px; flex-shrink: 0; }
+    @keyframes atlasToastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes atlasToastOut { to { opacity: 0; transform: translateY(-10px); } }
+
+    /* ── Loading skeleton ── */
+    .atlas-skeleton {
+      background: linear-gradient(90deg, #e0e0e0 25%, #f5f5f5 50%, #e0e0e0 75%);
+      background-size: 200% 100%;
+      animation: atlasShimmer 1.4s infinite;
+      border-radius: 6px;
+      height: 16px;
+    }
+    html[data-theme='dark'] .atlas-skeleton { background: linear-gradient(90deg, #333 25%, #444 50%, #333 75%); }
+    .atlas-skeleton.circle { border-radius: 50%; width: 32px; height: 32px; }
+    .atlas-skeleton.text-line { height: 10px; margin: 6px 0; }
+    .atlas-skeleton.text-line.short { width: 40%; }
+    @keyframes atlasShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* ── Confirmation dialog ── */
+    .atlas-confirm-backdrop {
+      position: fixed; inset: 0; z-index: 6000;
+      background: rgba(0,0,0,.45);
+      display: none; align-items: center; justify-content: center;
+      backdrop-filter: blur(2px);
+    }
+    .atlas-confirm-dialog {
+      background: #fff; border-radius: 12px; padding: 24px;
+      min-width: 320px; max-width: 90vw;
+      box-shadow: 0 10px 30px rgba(0,0,0,.3);
+      text-align: center;
+    }
+    html[data-theme='dark'] .atlas-confirm-dialog { background: #222; color: #eee; }
+    .atlas-confirm-dialog h3 { margin: 0 0 12px; font-size: 16px; }
+    .atlas-confirm-dialog p { margin: 0 0 20px; font-size: 13px; opacity: .85; }
+    .atlas-confirm-actions { display: flex; gap: 8px; justify-content: center; }
+    .atlas-confirm-btn {
+      border: none; border-radius: 6px; padding: 8px 16px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .atlas-confirm-btn.cancel { background: transparent; }
+    .atlas-confirm-btn.confirm { background: #1a73e8; color: #fff; }
+
   </style>
   <script>
     (function() {
@@ -3067,6 +3138,17 @@ const material3HTML = `<!DOCTYPE html>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
 </head>
 <body>
+  <div class="atlas-toast-container" id="atlasToastContainer"></div>
+  <div class="atlas-confirm-backdrop" id="atlasConfirmBackdrop">
+    <div class="atlas-confirm-dialog">
+      <h3 id="atlasConfirmTitle">Confirm</h3>
+      <p id="atlasConfirmMessage"></p>
+      <div class="atlas-confirm-actions">
+        <button class="atlas-confirm-btn cancel" onclick="atlasConfirmCancel()">Cancel</button>
+        <button class="atlas-confirm-btn confirm" onclick="atlasConfirmConfirm()">Confirm</button>
+      </div>
+    </div>
+  </div>
   <div class="m3-app-root">
     <!-- Desktop Navigation Rail (>= 840px) -->
     <aside class="m3-nav-rail">
@@ -9716,6 +9798,40 @@ const material3HTML = `<!DOCTYPE html>
       } catch (e) {}
       restoreAtlasTabScroll(currentTab);
     })();
+
+    /* ── Toast notifications ── */
+    var atlasConfirmResolve = null;
+    function atlasToast(msg, type) {
+      if (type === undefined) type = 'ok';
+      var container = document.getElementById('atlasToastContainer');
+      if (!container) return;
+      var el = document.createElement('div');
+      el.className = 'atlas-toast ' + type;
+      var icon = type === 'ok' ? '✓' : (type === 'error' ? '✕' : '⚠');
+      el.innerHTML = '<span class="atlas-toast-icon">' + icon + '</span><span>' + msg + '</span>';
+      container.appendChild(el);
+      setTimeout(function() { el.remove(); }, 3000);
+    }
+    function atlasConfirm(title, message) {
+      return new Promise(function(resolve) {
+        atlasConfirmResolve = resolve;
+        document.getElementById('atlasConfirmTitle').textContent = title || 'Confirm';
+        document.getElementById('atlasConfirmMessage').textContent = message || '';
+        document.getElementById('atlasConfirmBackdrop').style.display = 'flex';
+      });
+    }
+    function atlasConfirmCancel() {
+      document.getElementById('atlasConfirmBackdrop').style.display = 'none';
+      if (atlasConfirmResolve) { atlasConfirmResolve(false); atlasConfirmResolve = null; }
+    }
+    function atlasConfirmConfirm() {
+      document.getElementById('atlasConfirmBackdrop').style.display = 'none';
+      if (atlasConfirmResolve) { atlasConfirmResolve(true); atlasConfirmResolve = null; }
+    }
+    function atlasShowError(msg) { atlasToast(msg, 'error'); }
+    function atlasShowSuccess(msg) { atlasToast(msg, 'ok'); }
+    function atlasShowWarn(msg) { atlasToast(msg, 'warn'); }
+
   </script>
 </body>
 </html>
